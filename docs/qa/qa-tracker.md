@@ -1,5 +1,12 @@
 # QA Tracker — haenael-ge
 
+## 2026-11-27 앱 채널 전체 pgTAP 회귀 3건 (❌ NG · 원인 분리 전)
+
+- **❌ NG — `social_my_page_achievements` 1건**: `CS-01 홈 목표 응원 수는 CONFIRMED 비환영 응원만 집계`에서 실제 3, 기대 2다. 제품의 목표 응원 수 계약과 시험 fixture 중 어느 쪽이 낡았는지 분리하기 전까지 PASS로 올리지 않는다.
+- **❌ NG — `v2_prototype_contract_completion` 2건**: `V2-CHEER-03 owner 목표 응원을 고유 supporter 단위 total과 supporter별 횟수로 반환한다`, `V2-CHEER-07 고유 supporter 21명이면 total_count는21이고 items만20으로 제한한다`가 실패했다. 고유 응원자 집계 제품 계약과 중복 supporter fixture를 각각 대조한다.
+- **실행 증거**: 앱 채널 직전 브랜치 전체 `supabase test db`는 30파일·604건 중 601건 통과, 위 3건 실패, 종료코드 1이다. 원본은 `.goal/runs/20261127-app-channels-round7-pgtap-full.log`이다.
+- **현재 판정**: 세 실패를 제품 또는 시험 계약으로 각각 귀속하고, 수정 뒤 이관 브랜치의 깨끗한 로컬 DB에서 전체 pgTAP 종료코드 0을 다시 관찰하기 전까지 앱 채널 DB 회귀는 NG다.
+
 ## 2026-11-27 2.4.4 친구 목표 앱 안 알림 (builder PASS · 독립 QA 대기)
 
 - **✅ INAPP 생성 계약**: `PUBLIC`·`FRIENDS` 목표는 ACTIVE 친구에게 목표당 한 번, `PRIVATE` 목표는 0건이다. 공개범위는 생성 화면·draft·5인자 `create_goal`의 같은 INSERT에서 확정해 비공개 전환 전 알림 누출을 막았다. 알림 저장 실패는 목표 INSERT를 되돌리지 않는다.
