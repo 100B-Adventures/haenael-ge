@@ -23,4 +23,9 @@ describe("모바일 운영 URL 계약", () => {
       "https://haenael-ge.vercel.app/api/mobile/minimum-version",
     );
   });
+
+  it("TC-APP-03-3 Android 1차는 Play 결제만 열고 대체결제는 기본값으로 끈다", () => {
+    const env = exampleEnvironment();
+    expect(env.EXPO_PUBLIC_GOOGLE_USER_CHOICE_BILLING_ENABLED).toBe("false");
+  });
 });

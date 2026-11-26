@@ -1,5 +1,12 @@
 # 앱 채널 작업 → `main 7d0a6e4` 이관 충돌 지도
 
+## 2026-11-27 실행 결과 — `main 24166f9` 이관 완료
+
+- 새 기준 브랜치는 `origin/main 24166f9`에서 만든 `feat/app-channels-on-main-20261127`이다.
+- 아래 10개 앱 채널 migration은 `20261127020000`~`20261127029000`으로 순서를 보존해 재번호화했다.
+- 웹 Toss·webhook은 `credit_purchase` 단일 적립 진입점을 사용한다. `service_role`의 `confirm_cheer_payment` 직접 실행권은 회수했고 pgTAP·Deno 계약도 이에 맞췄다.
+- fresh reset 뒤 전체 pgTAP 37파일·689건과 Deno 175건이 통과했다. 아래 내용은 실행 전 충돌 분석 기록으로 유지한다.
+
 > STAMP: 2026-11-27 01:59 KST · model=gpt-codex/gpt-5 · agent=code-builder · skills=haenael-supabase-build · 기준=현재 앱 채널 브랜치 `e5ddcb5`, main `7d0a6e4`, 공통 조상 `610adf1` · 고민=병합을 실행하지 않고 3-way merge와 마이그레이션 실행 순서만으로 이관 위험을 재현했다.
 
 ## 결론

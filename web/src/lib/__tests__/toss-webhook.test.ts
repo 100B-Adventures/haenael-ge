@@ -184,8 +184,12 @@ describe("handleTossWebhook", () => {
 
     expect(res.status).toBe(200);
     expect(deps.rpcMock).toHaveBeenCalledWith(
-      "confirm_cheer_payment",
-      expect.objectContaining({ p_method: "간편결제" }),
+      "credit_purchase",
+      expect.objectContaining({
+        p_action: "CREDIT",
+        p_channel: "WEB_TOSS",
+        p_payload: expect.objectContaining({ method: "간편결제" }),
+      }),
     );
     expect(deps.cancelPaymentMock).not.toHaveBeenCalled();
   });
