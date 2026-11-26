@@ -11,7 +11,7 @@
 - **✅ 기존 회귀 3건 해소**: 앱 채널 구브랜치의 `social_my_page_achievements` 1건과 `v2_prototype_contract_completion` 2건은 제품 로직 결함이 아니라 최신 main의 환영 응원·고유 응원자 fixture 계약을 옛 브랜치가 덮어쓴 결과였다. 최신 main 시험을 보존한 이관판에서 세 항목 모두 통과한다.
 - **✅ 결제 권한 충돌 해소**: 재번호화한 앱 채널 마이그레이션 10개를 `20261127020000`~`20261127029000`으로 main 뒤에 배치했다. `service_role`은 외부 단일 진입점 `credit_purchase`만 실행하고 내부 `confirm_cheer_payment`는 직접 실행하지 못한다. 웹 Toss Deno·pgTAP도 같은 계약으로 바꿨다.
 - **✅ DB·함수·클라이언트 계약**: 깨끗한 로컬 reset 뒤 pgTAP 37파일·689건, Deno 175건, 웹 Vitest 112파일·671건, 모바일 Vitest 4파일·25건, 앱인토스 Vitest 2파일·11건이 통과했다. Android 대체결제 환경값 기본 `false` 계약을 별도 시험으로 고정했다.
-- **증거**: `.goal/runs/app-channels-main-20261127/`의 `db-reset.log`, `pgtap-full-pass.log`, `deno-full-pass.log`, `web-test-pass.log`, `mobile-test.log`, `miniapp-test-pass.log`. 앱인토스 production·AIT build와 headless HTTP 200·console error 0도 같은 폴더에 있다.
+- **증거**: `.goal/runs/app-channels-main-20261127/`의 `db-reset.log`, `pgtap-full-pass.log`, `deno-full-pass.log`, `web-test-pass.log`, `mobile-test.log`, `miniapp-test-pass.log`. 앱인토스 production·AIT build와 웹 `/updates`·Expo Web·앱인토스 headless HTTP 200·console error 0도 같은 폴더에 있다.
 - **현재 판정**: 로컬 builder 계약은 충족 중이다. 독립 QA·실기기 iOS/Android·Toss Sandbox·스토어 콘솔·실결제·push·배포는 미실행이며 단계 승격 근거가 아니다.
 
 ## 2026-11-27 2.4.4 친구 목표 앱 안 알림 (builder PASS · 독립 QA 대기)
