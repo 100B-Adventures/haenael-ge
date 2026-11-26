@@ -1,4 +1,8 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
+import {
+  creditFailureAction,
+  shouldVerifyProvider,
+} from "../_shared/purchase-credit-state.ts";
 import { Buffer } from "node:buffer";
 import { getTossOrderStatus } from "../_shared/toss-partner.ts";
 import { withRegionHeader } from "../_shared/region.ts";
@@ -325,6 +329,8 @@ export async function handleVerifyStorePurchase(req: Request): Promise<Response>
 
   let intent: IntentRow | null = null;
   let creditStarted = false;
+  let providerVerified = false;
+  let creditCompleted = false;
   try {
     intent = await loadIntent(admin, parsed, userData.user.id);
     const begin = await runCreditOperation(
@@ -338,11 +344,25 @@ export async function handleVerifyStorePurchase(req: Request): Promise<Response>
       throw new Error(begin.error?.message ?? "credit_operation_start_failed");
     }
     creditStarted = true;
+    const beginRow = begin.data[0];
+    if (!shouldVerifyProvider(beginRow.operation_status)) {
+      return json(200, {
+        data: {
+          purchase_id: beginRow.purchase_id,
+          status: "CREDITED",
+          cheer_id: beginRow.cheer_id,
+          clover_amount: beginRow.clover_amount,
+          available_at: beginRow.available_at,
+          is_replay: true,
+        },
+      });
+    }
     const verified = parsed.provider === "APPLE"
       ? await verifyApple(parsed, intent)
       : parsed.provider === "GOOGLE_PLAY"
       ? await verifyGoogle(parsed, intent)
       : await verifyToss(parsed, intent, await loadTossUserKey(admin, userData.user.id));
+    providerVerified = true;
     const { data, error } = await runCreditOperation(
       admin,
       "CREDIT",
@@ -364,6 +384,7 @@ export async function handleVerifyStorePurchase(req: Request): Promise<Response>
     );
     if (error || !data?.[0]) throw new Error(error?.message ?? "credit_failed");
     const row = data[0];
+    creditCompleted = true;
     if (verified.googleSettlement) {
       await settleGoogleConsumablePurchase(
         fetch,
@@ -384,16 +405,20 @@ export async function handleVerifyStorePurchase(req: Request): Promise<Response>
   } catch (error) {
     const message = error instanceof Error ? error.message : "provider_unavailable";
     if (creditStarted && intent) {
-      const terminalAction = message.includes("receipt") || message.includes("mismatch")
-        ? "CANCELED"
-        : "RECOVERY_REQUIRED";
-      await runCreditOperation(
-        admin,
-        terminalAction,
-        parsed.provider,
-        intent,
-        userData.user.id,
-      ).catch(() => undefined);
+      const terminalAction = creditFailureAction(
+        providerVerified,
+        creditCompleted,
+        message,
+      );
+      if (terminalAction) {
+        await runCreditOperation(
+          admin,
+          terminalAction,
+          parsed.provider,
+          intent,
+          userData.user.id,
+        ).catch(() => undefined);
+      }
     }
     const code = message.includes("channel_release_disabled") ? "channel_release_disabled"
       : message.includes("owner") ? "transaction_owner_mismatch"
