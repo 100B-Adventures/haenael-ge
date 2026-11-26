@@ -153,12 +153,30 @@ RESET ROLE;
 
 UPDATE public.goal SET status = 'CLOSED', closed_at = now() WHERE id = 991003;
 SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role', 'service_role', true);
+SELECT * FROM public.credit_purchase(
+  'BEGIN',
+  'WEB_TOSS',
+  'closed-confirm-order',
+  '{}'::jsonb,
+  NULL
+);
 SELECT lives_ok(
-  $$SELECT * FROM public.confirm_cheer_payment(
-    'closed-confirm-order', 'payment-key-closed-confirm', 1000,
-    '카드', now(), NULL, '{"test":"E18"}'::jsonb
+  $$SELECT * FROM public.credit_purchase(
+    'CREDIT',
+    'WEB_TOSS',
+    'closed-confirm-order',
+    jsonb_build_object(
+      'payment_key', 'payment-key-closed-confirm',
+      'amount_krw', 1000,
+      'method', '카드',
+      'approved_at', now(),
+      'receipt_url', NULL,
+      'raw_response', '{"test":"E18"}'::jsonb
+    ),
+    NULL
   )$$,
-  'PAY-CONFIRM-CLOSED-GOAL-01 주문 뒤 목표가 마감돼도 승인 결제를 확정한다'
+  'PAY-CONFIRM-CLOSED-GOAL-01 주문 뒤 목표가 마감돼도 단일 적립 RPC가 승인 결제를 확정한다'
 );
 RESET ROLE;
 

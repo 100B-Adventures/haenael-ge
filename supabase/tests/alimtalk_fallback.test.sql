@@ -7,12 +7,16 @@ BEGIN;
 SELECT plan(8);
 
 SELECT ok(
-  has_function_privilege(
+  NOT has_function_privilege(
     'service_role',
     'public.confirm_cheer_payment(text,text,integer,text,timestamp with time zone,text,jsonb)',
     'EXECUTE'
+  ) AND has_function_privilege(
+    'service_role',
+    'public.credit_purchase(text,text,text,jsonb,bytea)',
+    'EXECUTE'
   ),
-  'service_role은 결제 확정 RPC를 실행할 수 있다'
+  'service_role은 단일 적립 RPC만 실행하고 내부 결제 확정 RPC는 직접 실행하지 못한다'
 );
 
 INSERT INTO auth.users (

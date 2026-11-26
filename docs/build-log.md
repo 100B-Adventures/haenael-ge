@@ -9,6 +9,16 @@
 
 > STAMP: 2026-11-27 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=운영 좌표 실측, GlitchTip·Sentry·Deno 공식 문서, 로컬 Vitest·Deno·Playwright · 고민=DSN 없는 배포의 무오류 동작과 오류 원문의 PII 제거를 런타임 두 계층에서 같이 고정했다.
 
+## 2026-11-27 앱 채널을 운영 main 2.4.4 위로 이관
+
+- 기준: `origin/main 24166f9`에서 `feat/app-channels-on-main-20261127`을 만들고 iOS·Android·앱인토스 공통 서버와 클라이언트 구현을 옮겼다. 웹 2.4.4의 분석·알림·친구 화면 변경은 보존했다.
+- DB: 앱 채널 마이그레이션 10개를 main 이후 번호로 재배치했다. 결제 적립은 `credit_purchase`로 단일화하고 `service_role`의 내부 `confirm_cheer_payment` 직접 실행권은 회수했다. fresh reset과 pgTAP 37파일·689건, Deno 175건이 통과했다.
+- Android 1차: `EXPO_PUBLIC_GOOGLE_USER_CHOICE_BILLING_ENABLED=false`를 기본으로 고정하고 Play 결제만 반환하는 기존 계약과 환경 예제 회귀 시험을 함께 통과했다. 토스 대체결제 코드는 플래그 뒤에 유지한다.
+- 클라이언트: 웹 Vitest 112파일·671건, 모바일 4파일·25건, 앱인토스 2파일·11건이 통과했다. 앱인토스 Vite production build와 `haenael-ge.ait` 패키지를 만들고 headless Chromium에서 HTTP 200·console error 0을 관찰했다. 웹·모바일 build 결과는 `.goal/runs/app-channels-main-20261127/` 최종 로그에 둔다.
+- 경계: 앱 식별자 `app.haenael`은 코드에만 있으며 콘솔 생성·제출을 하지 않았다. push·배포·운영 DB·외부 콘솔·실결제도 건드리지 않았다. 실기기와 독립 QA는 별도 관문이다.
+
+> STAMP: 2026-11-27 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=PRD v0.2.0, 충돌 지도, main 24166f9, fresh reset·pgTAP·Deno·Vitest · 고민=main의 최신 소셜 fixture와 내부 결제 최소권한을 보존하면서 옛 앱 채널 migration을 순방향으로 옮겼다.
+
 ## 2026-11-27 2.4.4 친구 목표 앱 안 알림
 
 - 구현: 생성 화면 → draft → 5인자 `create_goal`이 공개범위를 같은 INSERT에 저장한다. 목표 AFTER INSERT 트리거는 ACTIVE 친구별 `FRIEND_GOAL_CREATED` INAPP을 기록하며 `(수신자, 타입, 목표)` 멱등과 실패 격리를 적용했다. 알림 목록·배지·친구 목표 딥링크까지 연결했다.

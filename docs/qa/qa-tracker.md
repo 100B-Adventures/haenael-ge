@@ -6,12 +6,13 @@
 - **🔧 `QA-TC-245-GLITCHTIP-01~03`**: 웹 DSN 미설정 비활성·오류 100%·tracing 0·환경·릴리스·PII 제거 3/3 PASS. **🔧 `QA-TC-245-EDGE-01~03`**: Edge 동일 계약·5xx 전용 보고 3/3 PASS. Edge 진입점 16개 Deno check PASS.
 - **⚠️ 외부 수신 미검증**: GlitchTip 프로젝·DSN이 없으므로 실제 이벤트 수신을 완료로 표시하지 않는다. 운영 배포·push·운영 DB 쓰기·GlitchTip 프로젝 생성은 실행하지 않았다.
 
-## 2026-11-27 앱 채널 전체 pgTAP 회귀 3건 (❌ NG · 원인 분리 전)
+## 2026-11-27 앱 채널 `main 24166f9` 이관 (builder PASS · 독립 QA 대기)
 
-- **❌ NG — `social_my_page_achievements` 1건**: `CS-01 홈 목표 응원 수는 CONFIRMED 비환영 응원만 집계`에서 실제 3, 기대 2다. 제품의 목표 응원 수 계약과 시험 fixture 중 어느 쪽이 낡았는지 분리하기 전까지 PASS로 올리지 않는다.
-- **❌ NG — `v2_prototype_contract_completion` 2건**: `V2-CHEER-03 owner 목표 응원을 고유 supporter 단위 total과 supporter별 횟수로 반환한다`, `V2-CHEER-07 고유 supporter 21명이면 total_count는21이고 items만20으로 제한한다`가 실패했다. 고유 응원자 집계 제품 계약과 중복 supporter fixture를 각각 대조한다.
-- **실행 증거**: 앱 채널 직전 브랜치 전체 `supabase test db`는 30파일·604건 중 601건 통과, 위 3건 실패, 종료코드 1이다. 원본은 `.goal/runs/20261127-app-channels-round7-pgtap-full.log`이다.
-- **현재 판정**: 세 실패를 제품 또는 시험 계약으로 각각 귀속하고, 수정 뒤 이관 브랜치의 깨끗한 로컬 DB에서 전체 pgTAP 종료코드 0을 다시 관찰하기 전까지 앱 채널 DB 회귀는 NG다.
+- **✅ 기존 회귀 3건 해소**: 앱 채널 구브랜치의 `social_my_page_achievements` 1건과 `v2_prototype_contract_completion` 2건은 제품 로직 결함이 아니라 최신 main의 환영 응원·고유 응원자 fixture 계약을 옛 브랜치가 덮어쓴 결과였다. 최신 main 시험을 보존한 이관판에서 세 항목 모두 통과한다.
+- **✅ 결제 권한 충돌 해소**: 재번호화한 앱 채널 마이그레이션 10개를 `20261127020000`~`20261127029000`으로 main 뒤에 배치했다. `service_role`은 외부 단일 진입점 `credit_purchase`만 실행하고 내부 `confirm_cheer_payment`는 직접 실행하지 못한다. 웹 Toss Deno·pgTAP도 같은 계약으로 바꿨다.
+- **✅ DB·함수·클라이언트 계약**: 깨끗한 로컬 reset 뒤 pgTAP 37파일·689건, Deno 175건, 웹 Vitest 112파일·671건, 모바일 Vitest 4파일·25건, 앱인토스 Vitest 2파일·11건이 통과했다. Android 대체결제 환경값 기본 `false` 계약을 별도 시험으로 고정했다.
+- **증거**: `.goal/runs/app-channels-main-20261127/`의 `db-reset.log`, `pgtap-full-pass.log`, `deno-full-pass.log`, `web-test-pass.log`, `mobile-test.log`, `miniapp-test-pass.log`. 앱인토스 production·AIT build와 headless HTTP 200·console error 0도 같은 폴더에 있다.
+- **현재 판정**: 로컬 builder 계약은 충족 중이다. 독립 QA·실기기 iOS/Android·Toss Sandbox·스토어 콘솔·실결제·push·배포는 미실행이며 단계 승격 근거가 아니다.
 
 ## 2026-11-27 2.4.4 친구 목표 앱 안 알림 (builder PASS · 독립 QA 대기)
 

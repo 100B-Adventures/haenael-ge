@@ -480,10 +480,11 @@ async function assertAcceptedPayment(
         approvedAt: "2026-11-25T18:00:00+09:00",
       }), { status: 200, headers: { "content-type": "application/json" } }));
     }
-    if (url.includes("/rest/v1/rpc/confirm_cheer_payment")) {
-      rpcBodies.push(JSON.parse(String(init?.body)));
+    if (url.includes("/rest/v1/rpc/credit_purchase")) {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      rpcBodies.push(body);
       return Promise.resolve(new Response(JSON.stringify([{
-        payment_id: 10,
+        purchase_id: 10,
         cheer_id: 43,
         member_id: "member-owner",
         goal_title: "운동 해낼게",
@@ -507,8 +508,12 @@ async function assertAcceptedPayment(
       paymentRequest(orderId, paymentKey, 3000),
     );
     assertEquals(response.status, 200);
-    assertEquals(rpcBodies.length, 1);
-    assertEquals(rpcBodies[0].p_method, method);
+    assertEquals(rpcBodies.length, 2);
+    const creditBody = rpcBodies.find((body) => body.p_action === "CREDIT");
+    assertEquals(
+      (creditBody?.p_payload as Record<string, unknown> | undefined)?.method,
+      method,
+    );
     assertEquals(
       requestedUrls.some((url) => url.endsWith(`/v1/payments/${paymentKey}/cancel`)),
       false,
