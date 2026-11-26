@@ -16,6 +16,7 @@
 - Android 1차: `EXPO_PUBLIC_GOOGLE_USER_CHOICE_BILLING_ENABLED=false`를 기본으로 고정하고 Play 결제만 반환하는 기존 계약과 환경 예제 회귀 시험을 함께 통과했다. 토스 대체결제 코드는 플래그 뒤에 유지한다.
 - 클라이언트: 웹 Vitest 112파일·671건, 모바일 4파일·25건, 앱인토스 2파일·11건이 통과했다. 앱인토스 Vite production build와 `haenael-ge.ait` 패키지를 만들었다. headless Chromium은 웹 `/updates`, Expo Web, 앱인토스에서 각각 HTTP 200·console error 0을 관찰했다. 웹·모바일 production build 결과는 `.goal/runs/app-channels-main-20261127/` 최종 로그에 둔다.
 - 경계: 앱 식별자 `app.haenael`은 코드에만 있으며 콘솔 생성·제출을 하지 않았다. push·배포·운영 DB·외부 콘솔·실결제도 건드리지 않았다. 실기기와 독립 QA는 별도 관문이다.
+- 자원 차단: 웹 production build와 Expo Android export는 공용 heavy slot에서 30분 대기했으나 다른 Gradle 2건이 끝나지 않아 실행 전 종료코드 75로 종료됐다. 앱인토스 build는 PASS이며, 웹·iOS·Android production build는 슬롯 해소 뒤 같은 커밋에서 재실행해야 한다.
 
 > STAMP: 2026-11-27 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=PRD v0.2.0, 충돌 지도, main 24166f9, fresh reset·pgTAP·Deno·Vitest · 고민=main의 최신 소셜 fixture와 내부 결제 최소권한을 보존하면서 옛 앱 채널 migration을 순방향으로 옮겼다.
 
