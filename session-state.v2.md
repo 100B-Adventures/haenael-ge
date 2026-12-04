@@ -1,5 +1,13 @@
 # session-state.v2 — 해낼게 v2 지금 버전 세션 인계
 
+## [2026-12-04 17:35 KST] compact 마크 (auto)
+- 세션 c028df6e · 라인 미선언 · 브랜치 session/core-20261015
+- 직전 커밋: 5d18523 docs(state): heading time
+- compact 직전 컨텍스트: 243209 토큰
+- 마지막 회장 요청: <task-notification> <task-id>aeabdf0295cd76151</task-id> <tool-use-id>toolu_01AnH8EAzy8tPhd6zuks2Nus</tool-use-id> <output-file>/tmp/claude-1000/-Users-sj-sj-code-master-haenael-ge/c028df6e-cdc9-43a9-ac2b-48c8a86f9667/tasks/aeabdf0295cd76151.output</output-file> <status>completed</status> <summary>A
+- 직전에 고친 파일: r16.md session-state.v2.md r17.md
+- ⚠ 이 줄 위로 서사를 세션이 직접 보강한다(훅은 기계가 아는 사실만 적는다).
+
 > 11-27 까지의 기록은 session-state-archive/2026-12/session-state.v2.md (792행, 자동 이관).
 
 ## 2026-12-04 16:39 KST · 2.4.5 운영 반영, GlitchTip 서버 502, 앱 결제 8회차 리뷰 반려(차단 4)
