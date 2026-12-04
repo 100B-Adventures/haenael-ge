@@ -2,7 +2,7 @@
 
 > 11-27 까지의 기록은 session-state-archive/2026-12/session-state.v2.md (792행, 자동 이관).
 
-## 2026-12-04 09:3x KST · 2.4.5 운영 반영, GlitchTip 서버 502, 앱 채널 8회차 리뷰 착수
+## 2026-12-04 16:39 KST · 2.4.5 운영 반영, GlitchTip 서버 502, 앱 결제 8회차 리뷰 반려(차단 4)
 - 무엇을 어디까지: 운영 health 2.4.5·c4c649a(관찰, 09:1x). 11-27 03:5x 재배포가 세션 끊김으로 안 나갔던 것을 다시 배포. 내용 = 응원 문구가 하단 고정 응원 버튼에 가리던 것 수정, 웹·Edge Function 오류를 GlitchTip 으로 보내는 코드. DB 변경 없음, Edge Function 은 코드만 바뀌고 배포 안 함(GLITCHTIP_DSN 을 Supabase 함수 시크릿에 아직 안 넣음).
 - 검증: /g/ym7gh6kb 헤드리스 실측 390x664 문구 아래끝 389px < 버튼 위 489px, 360x640 392 < 465(관찰). CI 45886824897 success(c4c649a).
 - 블로커: GlitchTip 공통 서버(하네스 소유) _health 포함 Cloudflare 502 → 운영 화면마다 브라우저 콘솔 오류 2건, 수집 0. ops-issues 맨 위·.claude 우편함에 신고(09:1x). 복구 뒤 브라우저 Origin CORS 확인 필요.
