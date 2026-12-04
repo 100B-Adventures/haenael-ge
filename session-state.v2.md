@@ -11,7 +11,7 @@
 
 ## 열린 항목
 - GlitchTip: 서버 복구 대기(하네스). 복구 뒤 ① 운영 화면 콘솔 오류 0·전송 200 확인 ② Supabase 함수 시크릿 GLITCHTIP_DSN(HAENAEL_GLITCHTIP_DSN_EDGE 값)·GLITCHTIP_ENVIRONMENT 등록과 함수 재배포 ③ 시험 오류 1건 수집 확인.
-- 앱 채널: CI 47234291480 결과, 8회차 리뷰 판정 → BLOCK 이면 12-05 Codex 로 수정. 이관 브랜치는 main 24166f9 기준이라 c4c649a(2.4.5) 위로 다시 올려야 함.
+- 앱 채널: CI 47234291480 success(ca19ddc, 웹 빌드·vitest·pgTAP·환전 E2E). 8회차 리뷰 BLOCK major 4(hotfix 430b4a7 docs/qa/review-app-channels-ca19ddc-v0.8.0-claude-opus-20261204.md): M-1 탈퇴 작업 중 BEGIN 거절로 결제 미적립·탈퇴 영구 막힘, M-2 토스 승인 응답 유실 시 웹훅 복구 경로 소실(main 회귀), M-3 웹 토스 미종결 3분기로 소유자 탈퇴 영구 막힘(무인증 유발 가능), M-4 30분 지난 첫 검증을 공급자 확인 없이 거절. 12-05 07:32 뒤 Codex 로 수정. 이관 브랜치는 main 24166f9 기준이라 c4c649a(2.4.5) 위로 다시 올려야 함.
 - 회장 결정 대기: OD-haenael-20261118-app-id(앱 식별자 app.haenael, 비가역). android-altpay 는 D-064 로 닫힘.
 - 미검증: 친구 새 목표 앱 안 알림 운영 실발화(다음 회원 목표 생성 때 notification 표), 카톡 인앱 로그인·결제 실기기, 목표 등록 알림톡 자동 발송(실회원).
 - 회장 대기(이전부터): GA4 Consent Mode, "환불해"(주문 29), Vercel 프로젝트 haenael-ge-v2-hotfix 삭제.
