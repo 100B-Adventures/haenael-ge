@@ -8,8 +8,8 @@ import { syncInternalMarker } from "@/lib/analytics/internal-marker";
 declare global {
   interface Window {
     gtag?: (
-      command: "config" | "consent" | "event" | "js",
-      targetIdOrEvent: string | Date,
+      command: "config" | "consent" | "event" | "js" | "set",
+      targetIdOrEvent: string | Date | Record<string, unknown>,
       params?: Record<string, unknown>,
     ) => void;
     dataLayer?: unknown[];
@@ -18,7 +18,7 @@ declare global {
   }
 }
 
-type GtagCommand = "config" | "consent" | "event" | "js";
+type GtagCommand = "config" | "consent" | "event" | "js" | "set";
 type GtagCall = [GtagCommand, string | Date, Record<string, unknown>?];
 
 /** 핵심 이벤트 (architecture §6 에서 확정) */
@@ -107,11 +107,12 @@ export function initGA(measurementId: string): boolean {
     ad_user_data: "granted",
     ad_personalization: "granted",
   });
-  // 내부 표식은 첫 config 에 싣는다. 그래야 첫 page_view 부터 traffic_type=internal 이다.
+  // 내부 표식은 config 앞 set 으로 싣는다(config 옵션의 traffic_type 은 collect 에 tt 가 안 실린다는 실측).
+  // 그래야 첫 page_view 부터 traffic_type=internal 이다.
+  if (syncInternalMarker()) gtag("set", { traffic_type: "internal" });
   gtag("config", measurementId, {
     send_page_view: false,
     cookie_domain: window.location.hostname,
-    ...(syncInternalMarker() ? { traffic_type: "internal" } : {}),
   });
   window.haenaelGtagMeasurementId = measurementId;
 
