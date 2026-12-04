@@ -3,6 +3,7 @@
 // 슬라이스 #1 scaffold: GA_MEASUREMENT_ID env 기반 초기화 + 이벤트 타입 정의.
 
 import { hasAnalyticsConsent } from "@/lib/analytics/consent";
+import { syncInternalMarker } from "@/lib/analytics/internal-marker";
 
 declare global {
   interface Window {
@@ -106,9 +107,11 @@ export function initGA(measurementId: string): boolean {
     ad_user_data: "granted",
     ad_personalization: "granted",
   });
+  // 내부 표식은 첫 config 에 싣는다. 그래야 첫 page_view 부터 traffic_type=internal 이다.
   gtag("config", measurementId, {
     send_page_view: false,
     cookie_domain: window.location.hostname,
+    ...(syncInternalMarker() ? { traffic_type: "internal" } : {}),
   });
   window.haenaelGtagMeasurementId = measurementId;
 
