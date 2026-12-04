@@ -4,6 +4,7 @@ import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect } from "react";
 import { initGA, isSensitiveAnalyticsPath, trackPageView } from "@/lib/analytics";
+import { syncInternalMarker } from "@/lib/analytics/internal-marker";
 import { useAnalyticsConsent } from "@/lib/analytics/useAnalyticsConsent";
 import { isAnalyticsProductionHost } from "@/lib/site-host";
 
@@ -25,6 +26,10 @@ function GtagInitializer({ measurementId }: { measurementId: string }) {
 export function GoogleAnalytics() {
   const pathname = usePathname();
   const consent = useAnalyticsConsent();
+  // 동의 전에도 ?internal=1 링크를 열면 표식을 남긴다(initGA 는 동의 뒤에야 돈다).
+  useEffect(() => {
+    syncInternalMarker();
+  }, [pathname]);
   const measurementId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
   if (
     process.env.NODE_ENV !== "production" ||
