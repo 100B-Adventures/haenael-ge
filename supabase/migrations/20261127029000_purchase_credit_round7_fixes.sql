@@ -293,7 +293,14 @@ BEGIN
     ) THEN
       RAISE EXCEPTION 'account_deletion_in_progress' USING ERRCODE = '55000';
     END IF;
-    IF p_channel <> 'WEB_TOSS'
+    -- Standard store transactions can first reach the server after the
+    -- client-created intent lease expires. BEGIN only opens verification;
+    -- the provider result decides whether the intent may be revived.
+    IF p_channel IN ('APPLE', 'GOOGLE_PLAY', 'TOSS_IAP')
+       AND v_intent.status NOT IN ('CREATED', 'EXPIRED') THEN
+      RAISE EXCEPTION 'purchase_intent_invalid' USING ERRCODE = '22023';
+    END IF;
+    IF p_channel = 'GOOGLE_ALTERNATIVE'
        AND (v_intent.status <> 'CREATED' OR v_intent.expires_at <= now()) THEN
       RAISE EXCEPTION 'purchase_intent_invalid' USING ERRCODE = '22023';
     END IF;
@@ -381,10 +388,13 @@ BEGIN
   END IF;
 
   IF p_channel IN ('APPLE', 'GOOGLE_PLAY', 'TOSS_IAP') THEN
-    -- An open verification operation, not the client timestamp, owns retry safety.
+    -- This call is reached only after the Edge verified the provider. Reopen
+    -- an expired lease here (never at BEGIN) so a paid transaction is not
+    -- lost merely because its first server delivery arrived after 30 minutes.
     UPDATE public.store_purchase_intent
-    SET expires_at = GREATEST(expires_at, now() + interval '1 minute')
-    WHERE id = v_intent.id AND status = 'CREATED';
+    SET status = 'CREATED',
+        expires_at = GREATEST(expires_at, now() + interval '1 minute')
+    WHERE id = v_intent.id AND status IN ('CREATED', 'EXPIRED');
     SELECT * INTO v_store_credit FROM public.credit_store_purchase(
       v_intent.id,
       (p_payload->>'verified_member_id')::uuid,
