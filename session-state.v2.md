@@ -16,6 +16,10 @@
 - 직전에 고친 파일: r16.md session-state.v2.md r17.md
 - ⚠ 이 줄 위로 서사를 세션이 직접 보강한다(훅은 기계가 아는 사실만 적는다).
 
+## 2026-12-06 03:0x KST · 9회차 BLOCK(차단 1), Codex 10회차 수정 발주
+- 9회차 리뷰 a7de8d0(push): M-1·M-3·M-4 닫힘. N-1 차단 = 토스 4xx 를 모두 확정 거절로 보고 취소 종결 → ALREADY_PROCESSED_PAYMENT·PROVIDER_ERROR 때 결제 승인됐는데 응원 미생성·환불 없음(main 회귀). minor 6(m-9-1 새 함수 GlitchTip 미적용, m-9-2 env 계약이 웹 배포 막음, m-9-3 29분 주문으로 탈퇴 방해, m-9-4 늦은 Apple 검증 502, m-2·m-7 이월).
+- Codex 같은 스레드 재개(app11.md): N-1 + m-9-1·m-9-2, m-9-3·m-9-4 는 작으면. 다음 = CI → 10회차 Claude 리뷰.
+
 ## 2026-12-06 02:4x KST · 결함 4건 수정 커밋·CI 통과, 9회차 리뷰 진행
 - Codex(task 20261205-212636) 가 feat/app-channels-on-245-20261205(c4c649a 위) 에 5757567 재현 시험, 0892795 M-1, 43e562a M-2, 641ad1c M-3, d4af2e4 M-4, 4ec899d·4cfaff1 시험 정합 커밋. 전체 시험 도중 120분 제한으로 종료(rc=124, 자기 보고 없음, 이어서 = CODEX_RESUME=01a24636-1ae6-7cf0-9299-ba8e92699dd1).
 - push 후 CI 47531744995 success(단위+빌드, pgTAP+런타임 계약, 배포 환경·환전 계약, 환전 E2E). GLITCHTIP 계약 항목 유지 확인.
