@@ -464,41 +464,58 @@ async function assertAcceptedPayment(
       : input.url;
     requestedUrls.push(url);
     if (url.includes("/rest/v1/payment?")) {
-      return Promise.resolve(new Response(
-        JSON.stringify({ id: 10, amount_krw: 3000, status: "READY" }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      ));
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ id: 10, amount_krw: 3000, status: "READY" }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
     }
     if (url.endsWith("/v1/payments/confirm")) {
-      return Promise.resolve(new Response(JSON.stringify({
-        paymentKey,
-        orderId,
-        status: "DONE",
-        totalAmount: 3000,
-        method,
-        ...(easyPay ? { easyPay } : {}),
-        approvedAt: "2026-11-25T18:00:00+09:00",
-      }), { status: 200, headers: { "content-type": "application/json" } }));
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            paymentKey,
+            orderId,
+            status: "DONE",
+            totalAmount: 3000,
+            method,
+            ...(easyPay ? { easyPay } : {}),
+            approvedAt: "2026-11-25T18:00:00+09:00",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
     }
     if (url.includes("/rest/v1/rpc/credit_purchase")) {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       rpcBodies.push(body);
-      return Promise.resolve(new Response(JSON.stringify([{
-        purchase_id: 10,
-        cheer_id: 43,
-        member_id: "member-owner",
-        goal_title: "운동 해낼게",
-        display_name: "이다솔",
-      }]), { status: 200, headers: { "content-type": "application/json" } }));
+      return Promise.resolve(
+        new Response(
+          JSON.stringify([{
+            purchase_id: 10,
+            cheer_id: 43,
+            member_id: "member-owner",
+            goal_title: "운동 해낼게",
+            display_name: "이다솔",
+          }]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
     }
     if (url.includes("/rest/v1/rpc/lease_payment_conversion")) {
-      return Promise.resolve(new Response(JSON.stringify([{
-        eligible: false,
-        delivery_state: "sent",
-        lease_token: null,
-        event_id: null,
-        expires_at: null,
-      }]), { status: 200, headers: { "content-type": "application/json" } }));
+      return Promise.resolve(
+        new Response(
+          JSON.stringify([{
+            eligible: false,
+            delivery_state: "sent",
+            lease_token: null,
+            event_id: null,
+            expires_at: null,
+          }]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
     }
     return Promise.resolve(new Response("{}", { status: 404 }));
   }) as typeof fetch;
@@ -515,7 +532,9 @@ async function assertAcceptedPayment(
       method,
     );
     assertEquals(
-      requestedUrls.some((url) => url.endsWith(`/v1/payments/${paymentKey}/cancel`)),
+      requestedUrls.some((url) =>
+        url.endsWith(`/v1/payments/${paymentKey}/cancel`)
+      ),
       false,
     );
     assertEquals(
@@ -563,10 +582,12 @@ Deno.test(
 );
 
 Deno.test("PAY-STATE-01 FAILED·CANCELED 새로고침은 Toss 승인을 다시 호출하지 않는다", async () => {
-  for (const [status, code] of [
-    ["FAILED", "payment_failed"],
-    ["CANCELED", "payment_canceled"],
-  ] as const) {
+  for (
+    const [status, code] of [
+      ["FAILED", "payment_failed"],
+      ["CANCELED", "payment_canceled"],
+    ] as const
+  ) {
     setPaymentTestEnv();
     const realFetch = globalThis.fetch;
     const calledUrls: string[] = [];
@@ -578,12 +599,17 @@ Deno.test("PAY-STATE-01 FAILED·CANCELED 새로고침은 Toss 승인을 다시 �
         : input.url;
       calledUrls.push(url);
       if (url.includes("/rest/v1/payment?")) {
-        return Promise.resolve(new Response(JSON.stringify({
-          id: 7,
-          amount_krw: 3000,
-          status,
-          payment_key: `payment-key-${status.toLowerCase()}`,
-        }), { status: 200, headers: { "content-type": "application/json" } }));
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: 7,
+              amount_krw: 3000,
+              status,
+              payment_key: `payment-key-${status.toLowerCase()}`,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        );
       }
       return Promise.resolve(new Response("{}", { status: 404 }));
     }) as typeof fetch;
@@ -596,7 +622,10 @@ Deno.test("PAY-STATE-01 FAILED·CANCELED 새로고침은 Toss 승인을 다시 �
       ));
       assertEquals(response.status, 409);
       assertEquals(await response.json(), { error: { code } });
-      assertEquals(calledUrls.some((url) => url.endsWith("/v1/payments/confirm")), false);
+      assertEquals(
+        calledUrls.some((url) => url.endsWith("/v1/payments/confirm")),
+        false,
+      );
     } finally {
       globalThis.fetch = realFetch;
     }
@@ -714,18 +743,25 @@ Deno.test(
         ? input.href
         : input.url;
       if (url.includes("/rest/v1/payment?")) {
-        return Promise.resolve(new Response(JSON.stringify({
-          id: 31,
-          amount_krw: 1000,
-          status: "READY",
-        }), { status: 200, headers: { "content-type": "application/json" } }));
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: 31,
+              amount_krw: 1000,
+              status: "READY",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        );
       }
       if (url.includes("/rest/v1/rpc/credit_purchase")) {
         actions.push(String(JSON.parse(String(init?.body)).p_action));
-        return Promise.resolve(new Response(
-          JSON.stringify([{ operation_status: "VERIFYING" }]),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ));
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([{ operation_status: "VERIFYING" }]),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        );
       }
       if (url.endsWith("/v1/payments/confirm")) {
         return Promise.reject(new TypeError("connection reset after request"));
@@ -757,24 +793,36 @@ Deno.test(
         ? input.href
         : input.url;
       if (url.includes("/rest/v1/payment?")) {
-        return Promise.resolve(new Response(JSON.stringify({
-          id: 32,
-          amount_krw: 1000,
-          status: "READY",
-        }), { status: 200, headers: { "content-type": "application/json" } }));
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: 32,
+              amount_krw: 1000,
+              status: "READY",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        );
       }
       if (url.includes("/rest/v1/rpc/credit_purchase")) {
         actions.push(String(JSON.parse(String(init?.body)).p_action));
-        return Promise.resolve(new Response(
-          JSON.stringify([{ operation_status: "VERIFYING" }]),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ));
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([{ operation_status: "VERIFYING" }]),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        );
       }
       if (url.endsWith("/v1/payments/confirm")) {
-        return Promise.resolve(new Response(JSON.stringify({
-          code: "NOT_FOUND_PAYMENT_SESSION",
-          message: "존재하지 않는 결제 정보입니다.",
-        }), { status: 400, headers: { "content-type": "application/json" } }));
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              code: "NOT_FOUND_PAYMENT_SESSION",
+              message: "존재하지 않는 결제 정보입니다.",
+            }),
+            { status: 400, headers: { "content-type": "application/json" } },
+          ),
+        );
       }
       return Promise.resolve(new Response("{}", { status: 404 }));
     }) as typeof fetch;
@@ -805,28 +853,40 @@ Deno.test(
         ? input.href
         : input.url;
       if (url.includes("/rest/v1/payment?")) {
-        return Promise.resolve(new Response(JSON.stringify({
-          id: 33,
-          amount_krw: 1000,
-          status: "READY",
-        }), { status: 200, headers: { "content-type": "application/json" } }));
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: 33,
+              amount_krw: 1000,
+              status: "READY",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        );
       }
       if (url.includes("/rest/v1/rpc/credit_purchase")) {
         actions.push(String(JSON.parse(String(init?.body)).p_action));
-        return Promise.resolve(new Response(
-          JSON.stringify([{ operation_status: "VERIFYING" }]),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ));
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([{ operation_status: "VERIFYING" }]),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        );
       }
       if (url.endsWith("/v1/payments/confirm")) {
-        return Promise.resolve(new Response(JSON.stringify({
-          paymentKey,
-          orderId,
-          status: "WAITING_FOR_DEPOSIT",
-          totalAmount: 1000,
-          method: "카드",
-          approvedAt: "2026-12-05T00:00:00Z",
-        }), { status: 200, headers: { "content-type": "application/json" } }));
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              paymentKey,
+              orderId,
+              status: "WAITING_FOR_DEPOSIT",
+              totalAmount: 1000,
+              method: "카드",
+              approvedAt: "2026-12-05T00:00:00Z",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        );
       }
       return Promise.resolve(new Response("{}", { status: 404 }));
     }) as typeof fetch;
@@ -846,7 +906,10 @@ Deno.test(
   "PAY-COMP-01 미지원 수단 취소 실패 → 감사 기록과 즉시 운영 알림",
   async () => {
     setPaymentTestEnv();
-    Deno.env.set("SLACK_FEEDBACK_WEBHOOK_URL", "https://hooks.slack.test/feedback");
+    Deno.env.set(
+      "SLACK_FEEDBACK_WEBHOOK_URL",
+      "https://hooks.slack.test/feedback",
+    );
     Deno.env.set("SLACK_WEBHOOK_URL", "https://hooks.slack.test/payment");
     const realFetch = globalThis.fetch;
     const rpcBodies: Record<string, unknown>[] = [];

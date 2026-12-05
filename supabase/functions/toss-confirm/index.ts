@@ -7,7 +7,11 @@
 
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { withRegionHeader } from "../_shared/region.ts";
-import { isSupportedCheerPaymentMethod, TossClient } from "../_shared/toss.ts";
+import {
+  isSupportedCheerPaymentMethod,
+  TossClient,
+  TossConfirmError,
+} from "../_shared/toss.ts";
 import { toPublicError } from "../_shared/errors.ts";
 import { sendSlackAlert } from "../_shared/slack.ts";
 import { dispatchCheerReceivedNotification } from "../_shared/cheer-notification.ts";
@@ -330,12 +334,17 @@ export async function handleTossConfirm(req: Request) {
   try {
     confirm = await toss.confirmPayment({ paymentKey, orderId, amount });
   } catch (e) {
-    await runWebCreditOperation(
-      supabase,
-      "RECOVERY_REQUIRED",
-      orderId,
-      { payment_key: paymentKey, amount_krw: amount },
-    ).catch(() => undefined);
+    // A transport/5xx/malformed-response failure may follow a successful
+    // provider approval. Keep VERIFYING so the authoritative DONE webhook can
+    // finish it. Only a provider's explicit 4xx rejection is terminal.
+    if (e instanceof TossConfirmError && e.definitive) {
+      await runWebCreditOperation(
+        supabase,
+        "CANCELED",
+        orderId,
+        { payment_key: paymentKey, amount_krw: amount },
+      ).catch(() => undefined);
+    }
     // 원문(Toss 벤더 예외 메시지)은 서버 로그에만 — 클라이언트엔 고정 공개 코드만.
     console.error("[toss-confirm] Toss confirm failed:", e);
     await sendSlackAlert({
@@ -348,10 +357,62 @@ export async function handleTossConfirm(req: Request) {
     });
   }
 
-  if (confirm.status !== "DONE" || confirm.totalAmount !== amount) {
+  if (confirm.status !== "DONE") {
+    await runWebCreditOperation(
+      supabase,
+      "CANCELED",
+      orderId,
+      { payment_key: paymentKey, amount_krw: amount },
+    ).catch(() => undefined);
     return json(400, {
       error: {
         code: "invalid_toss_status",
+      },
+    });
+  }
+
+  if (confirm.totalAmount !== amount) {
+    let canceled = false;
+    let recorded = false;
+    try {
+      await toss.cancelPayment(
+        confirm.paymentKey,
+        "해낼게 주문 금액 불일치 자동 취소",
+      );
+      canceled = true;
+    } catch (error) {
+      console.error(
+        "[toss-confirm] amount-mismatch cancellation failed:",
+        error,
+      );
+    }
+    const { error: recordError } = await supabase.rpc(
+      "record_payment_compensation",
+      {
+        p_order_id: orderId,
+        p_payment_key: confirm.paymentKey,
+        p_amount_krw: confirm.totalAmount,
+        p_target_status: canceled ? "CANCELED" : "FAILED",
+        p_detail: {
+          source: "toss-confirm",
+          reason: "amount_mismatch",
+          expectedAmount: amount,
+          confirmedAmount: confirm.totalAmount,
+        },
+      },
+    );
+    recorded = !recordError;
+    await runWebCreditOperation(
+      supabase,
+      canceled && recorded ? "CANCELED" : "RECOVERY_REQUIRED",
+      orderId,
+      { payment_key: paymentKey, amount_krw: amount },
+    ).catch(() => undefined);
+    return json(canceled && recorded ? 400 : 502, {
+      error: {
+        code: canceled && recorded
+          ? "amount_mismatch"
+          : "manual_reconcile_required",
       },
     });
   }
@@ -372,7 +433,10 @@ export async function handleTossConfirm(req: Request) {
         ? error.message
         : "cancel_failed";
       cancelError = cancelErrorMessage;
-      console.error("[toss-confirm] unsupported-method compensation failed:", error);
+      console.error(
+        "[toss-confirm] unsupported-method compensation failed:",
+        error,
+      );
     }
 
     const { error: compensationRecordError } = await supabase.rpc(
@@ -394,6 +458,13 @@ export async function handleTossConfirm(req: Request) {
       },
     );
     const compensationRecorded = !compensationRecordError;
+
+    await runWebCreditOperation(
+      supabase,
+      canceled && compensationRecorded ? "CANCELED" : "RECOVERY_REQUIRED",
+      orderId,
+      { payment_key: confirm.paymentKey, amount_krw: amount },
+    ).catch(() => undefined);
 
     if (!canceled || !compensationRecorded) {
       await sendSlackAlert({

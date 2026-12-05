@@ -39,17 +39,43 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.account_deletion_has_pending_payment(
+CREATE OR REPLACE FUNCTION public.account_deletion_reconcile_pending_payment(
   p_member_id uuid
 )
-RETURNS boolean
+RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
   PERFORM public.account_deletion_expire_stale_purchase_intents(p_member_id);
-  RETURN EXISTS (
+  -- Anonymous WEB_TOSS orders have no supporter attribution, so a remote
+  -- caller could otherwise leave a goal owner's deletion blocked forever.
+  -- Expire the bounded READY lease, then close its matching credit operation.
+  PERFORM public.expire_stale_cheer_payments();
+  UPDATE public.purchase_credit_operation AS operation
+  SET status = 'CANCELED', settled_at = COALESCE(settled_at, now()),
+      updated_at = now()
+  FROM public.payment AS terminal_payment
+  WHERE operation.payment_id = terminal_payment.id
+    AND operation.channel = 'WEB_TOSS'
+    AND operation.status IN ('VERIFYING', 'RECOVERY_REQUIRED')
+    AND terminal_payment.status IN ('FAILED', 'CANCELED', 'EXPIRED')
+    AND (operation.supporter_member_id = p_member_id
+      OR operation.recipient_member_id = p_member_id);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.account_deletion_has_pending_payment(
+  p_member_id uuid
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (
     SELECT 1
     FROM public.purchase_credit_operation AS operation
     WHERE (operation.supporter_member_id = p_member_id
@@ -85,7 +111,6 @@ BEGIN
     WHERE recovery.member_id = p_member_id
       AND recovery.status = 'OPEN'
   );
-END;
 $$;
 
 CREATE OR REPLACE FUNCTION public.credit_purchase(
@@ -463,6 +488,10 @@ $$;
 
 REVOKE ALL ON FUNCTION public.account_deletion_expire_stale_purchase_intents(uuid)
   FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.account_deletion_reconcile_pending_payment(uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.account_deletion_reconcile_pending_payment(uuid)
+  TO service_role;
 REVOKE ALL ON FUNCTION public.credit_purchase(text,text,text,jsonb,bytea)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.credit_purchase(text,text,text,jsonb,bytea)

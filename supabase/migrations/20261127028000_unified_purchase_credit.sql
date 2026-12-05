@@ -153,6 +153,7 @@ BEGIN
   END IF;
 
   PERFORM public.account_deletion_assert_nonpayment_clear(p_member_id);
+  PERFORM public.account_deletion_reconcile_pending_payment(p_member_id);
   IF public.account_deletion_has_pending_payment(p_member_id) THEN
     UPDATE public.account_deletion_job
     SET status = 'BLOCKED_PENDING_PAYMENT',
@@ -195,6 +196,7 @@ BEGIN
     RAISE EXCEPTION 'account_deletion_state_invalid' USING ERRCODE = '55000';
   END IF;
   PERFORM public.account_deletion_assert_nonpayment_clear(p_member_id);
+  PERFORM public.account_deletion_reconcile_pending_payment(p_member_id);
   IF public.account_deletion_has_pending_payment(p_member_id) THEN
     UPDATE public.account_deletion_job
     SET status = 'BLOCKED_PENDING_PAYMENT',
@@ -236,6 +238,7 @@ BEGIN
     RAISE EXCEPTION 'account_deletion_state_invalid' USING ERRCODE = '55000';
   END IF;
   PERFORM public.account_deletion_assert_nonpayment_clear(p_member_id);
+  PERFORM public.account_deletion_reconcile_pending_payment(p_member_id);
   IF public.account_deletion_has_pending_payment(p_member_id) THEN
     RAISE EXCEPTION 'account_settlement_pending' USING ERRCODE = '55000';
   END IF;

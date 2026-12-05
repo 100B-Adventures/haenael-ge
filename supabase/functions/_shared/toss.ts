@@ -38,6 +38,19 @@ export interface TossPaymentResponse extends TossConfirmResponse {
   canceledAt?: string;
 }
 
+/** 승인 결과가 확정 거절인지, 승인 응답 유실 가능성이 있는지 보존한다. */
+export class TossConfirmError extends Error {
+  constructor(
+    message: string,
+    readonly definitive: boolean,
+    readonly status?: number,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = "TossConfirmError";
+  }
+}
+
 const ALLOWED_EASY_PAY_PROVIDERS = new Set([
   "KAKAOPAY",
   "NAVERPAY",
@@ -61,11 +74,14 @@ export function isSupportedCheerPaymentMethod(
   }
   const provider = payment.easyPay?.provider.trim();
   return Boolean(
-    provider && ALLOWED_EASY_PAY_PROVIDERS.has(normalizeEasyPayProvider(provider)),
+    provider &&
+      ALLOWED_EASY_PAY_PROVIDERS.has(normalizeEasyPayProvider(provider)),
   );
 }
 
-function parseEasyPay(body: Record<string, unknown>): TossConfirmResponse["easyPay"] {
+function parseEasyPay(
+  body: Record<string, unknown>,
+): TossConfirmResponse["easyPay"] {
   if (!body.easyPay || typeof body.easyPay !== "object") return undefined;
   const easyPay = body.easyPay as Record<string, unknown>;
   const provider = typeof easyPay.provider === "string"
@@ -143,7 +159,12 @@ export class TossClient {
       const message = typeof body?.message === "string"
         ? body.message
         : `Toss confirm failed (${res.status})`;
-      throw new Error(message);
+      throw new TossConfirmError(
+        message,
+        res.status >= 400 && res.status < 500,
+        res.status,
+        typeof body?.code === "string" ? body.code : undefined,
+      );
     }
 
     const paymentKey = typeof body.paymentKey === "string"
