@@ -16,6 +16,12 @@
 - 직전에 고친 파일: r16.md session-state.v2.md r17.md
 - ⚠ 이 줄 위로 서사를 세션이 직접 보강한다(훅은 기계가 아는 사실만 적는다).
 
+## 2026-12-06 02:4x KST · 결함 4건 수정 커밋·CI 통과, 9회차 리뷰 진행
+- Codex(task 20261205-212636) 가 feat/app-channels-on-245-20261205(c4c649a 위) 에 5757567 재현 시험, 0892795 M-1, 43e562a M-2, 641ad1c M-3, d4af2e4 M-4, 4ec899d·4cfaff1 시험 정합 커밋. 전체 시험 도중 120분 제한으로 종료(rc=124, 자기 보고 없음, 이어서 = CODEX_RESUME=01a24636-1ae6-7cf0-9299-ba8e92699dd1).
+- push 후 CI 47531744995 success(단위+빌드, pgTAP+런타임 계약, 배포 환경·환전 계약, 환전 E2E). GLITCHTIP 계약 항목 유지 확인.
+- 9회차 리뷰 = Claude code-reviewer(작성 모델과 다름), 5시간 한도로 끊겨 02:4x 이어서 진행. 산출 docs/qa/review-app-channels-on-245-v0.9.0-claude-opus-20261205.md.
+- 픽셀 CI 47519685937 success.
+
 ## 2026-12-05 21:35 KST · Codex 재발주, 픽셀 코드 완료·결정 등록
 - 20:00 Codex 발주는 위임문 파일이 훅에 막혀 안 만들어진 채 빈 과제로 나가 rc=7 산출 0. 21:26 파일을 만든 뒤 재발주(task 20261205-212636-3194385, M-1 포함 확인).
 - 픽셀: Claude code-builder f38e751(feat/meta-pixel-20261205, push·CI 발주). 시험 11건·vitest 686·build 통과(보고). GA4 와 같은 조건이라 동의 배너 없는 지금은 수집 0 → OD-haenael-20261205-meta-pixel-consent 등록(추천 A 가입 화면 선택 체크). 처리방침 "픽셀 제거" 문구, D-059 후속 기록, Vercel env 는 결정 뒤.
