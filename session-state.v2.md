@@ -1,5 +1,13 @@
 # session-state.v2 — 해낼게 v2 지금 버전 세션 인계
 
+목적: 해낼게 지금 버전(웹 2.4.x 운영)을 유지하고, iOS·Android·앱인토스 결제 앱을 출시 가능 상태까지 올린다.
+
+## 목표 지도
+- 정본: docs/plan/prd-app-channels-v0.2.0-claude-opus-20261116-2140.md(앱), wiki/거버넌스/결정.md D-060·D-064(웹 분석·앱 결제)
+- 앱 결제: 8회차 차단 4건 Codex 수정 중 → 2.4.5 위 재이관 → CI → 9회차 다른 모델 리뷰 → 앱 식별자 회장 결정 → 콘솔·테스트 결제.
+- 웹 오류 수집: GlitchTip 서버 복구 대기 → 콘솔 오류 0·Supabase 함수 시크릿·시험 오류 1건.
+- Meta 픽셀: 코드 f38e751 완료 → OD-haenael-20261205-meta-pixel-consent 회장 결정 → 처리방침·env·배포.
+
 ## [2026-12-04 17:35 KST] compact 마크 (auto)
 - 세션 c028df6e · 라인 미선언 · 브랜치 session/core-20261015
 - 직전 커밋: 5d18523 docs(state): heading time
