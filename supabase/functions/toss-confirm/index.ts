@@ -431,6 +431,7 @@ export async function handleTossConfirm(req: Request) {
     "CREDIT",
     orderId,
     {
+      provider_verified: true,
       payment_key: confirm.paymentKey,
       amount_krw: amount,
       method: confirm.method,

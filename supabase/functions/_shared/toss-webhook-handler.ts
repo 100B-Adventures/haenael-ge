@@ -356,6 +356,7 @@ export async function handleTossWebhook(
       ...common,
       p_action: "CREDIT",
       p_payload: {
+        provider_verified: true,
         payment_key: payment.paymentKey,
         amount_krw: payment.totalAmount,
         method: payment.method,

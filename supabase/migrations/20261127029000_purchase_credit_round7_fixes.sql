@@ -344,7 +344,11 @@ BEGIN
   END IF;
 
   IF v_operation.status = 'RECOVERY_REQUIRED'
-     AND p_channel NOT IN ('APPLE', 'GOOGLE_PLAY', 'TOSS_IAP') THEN
+     AND p_channel NOT IN ('APPLE', 'GOOGLE_PLAY', 'TOSS_IAP')
+     AND NOT (
+       p_channel = 'WEB_TOSS'
+       AND COALESCE((p_payload->>'provider_verified')::boolean, false)
+     ) THEN
     RAISE EXCEPTION 'payment_confirmation_state_invalid' USING ERRCODE = '55000';
   END IF;
   IF v_operation.status NOT IN ('VERIFYING', 'RECOVERY_REQUIRED') THEN
