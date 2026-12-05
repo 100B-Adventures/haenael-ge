@@ -88,10 +88,10 @@ SELECT is(public.request_account_deletion('00000000-0000-0000-0000-000000000221'
   'BLOCKED_PENDING_PAYMENT', 'TC-APP-09-13 결제자는 검증 중 탈퇴가 차단된다');
 SELECT is(public.request_account_deletion('00000000-0000-0000-0000-000000000222'),
   'BLOCKED_PENDING_PAYMENT', 'TC-APP-09-13 목표 소유자는 들어오는 결제 검증 중 탈퇴가 차단된다');
-SELECT throws_ok(
-  $$SELECT * FROM public.credit_purchase('BEGIN','APPLE','10000000-0000-0000-0000-000000000001',jsonb_build_object('verified_member_id','00000000-0000-0000-0000-000000000221','account_binding','20000000-0000-0000-0000-000000000001','request_key','credit-entry-apple-0001'))$$,
-  '55000','account_deletion_in_progress',
-  'TC-APP-09-13 삭제가 시작된 회원의 새 검증 시작은 거절한다');
+SELECT is((SELECT operation_status FROM public.credit_purchase(
+  'BEGIN','APPLE','10000000-0000-0000-0000-000000000001',
+  jsonb_build_object('verified_member_id','00000000-0000-0000-0000-000000000221','account_binding','20000000-0000-0000-0000-000000000001','request_key','credit-entry-apple-0001')
+)), 'VERIFYING', 'TC-APP-09-13 삭제가 결제로 보류돼도 기존 검증 작업은 재개한다');
 
 INSERT INTO public.account_deletion_job(member_id,status) VALUES
   ('00000000-0000-0000-0000-000000000223','REQUESTED'),

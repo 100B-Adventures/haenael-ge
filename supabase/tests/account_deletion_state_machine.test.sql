@@ -86,17 +86,29 @@ SELECT is((SELECT operation_status FROM public.credit_purchase(
 SELECT is(public.request_account_deletion(
   '00000000-0000-0000-0000-000000000211'
 ), 'REQUESTED', 'TC-APP-09-4 결제 종결 뒤 같은 서버 작업을 재개한다');
+INSERT INTO public.store_purchase_intent(
+  id,supporter_member_id,goal_id,provider,product_id,clover_amount,
+  account_binding,request_key,expires_at
+) VALUES (
+  '10000000-0000-0000-0000-000000000099',
+  '00000000-0000-0000-0000-000000000211',:delete_state_goal_id,
+  'APPLE','haenael.cheer.clover.1',1,
+  '20000000-0000-0000-0000-000000000099','delete-state-new-payment-01',
+  now()+interval '30 minutes'
+);
 SELECT throws_ok(
-  format($sql$SELECT * FROM public.credit_purchase(
-    'BEGIN','GOOGLE_ALTERNATIVE',%L,
-    jsonb_build_object('verified_member_id',%L,'account_binding',%L,'request_key',%L),NULL)$sql$,
-    :'delete_state_intent_intent_id',
-    '00000000-0000-0000-0000-000000000211',
-    :'delete_state_intent_account_binding',
-    'delete-state-payment-0001'),
+  $$SELECT * FROM public.credit_purchase(
+    'BEGIN','APPLE','10000000-0000-0000-0000-000000000099',
+    jsonb_build_object(
+      'verified_member_id','00000000-0000-0000-0000-000000000211',
+      'account_binding','20000000-0000-0000-0000-000000000099',
+      'request_key','delete-state-new-payment-01'
+    ),NULL)$$,
   '55000', 'account_deletion_in_progress',
   'TC-APP-09-9 삭제 요청 뒤 새 결제 확인 시작을 거절한다'
 );
+UPDATE public.store_purchase_intent SET status='CANCELED'
+WHERE id='10000000-0000-0000-0000-000000000099';
 SELECT is(public.mark_account_deletion_external_revoked(
   '00000000-0000-0000-0000-000000000211'
 ), 'EXTERNAL_REVOKED', 'TC-APP-09-4 외부 폐기 완료를 먼저 기록한다');
