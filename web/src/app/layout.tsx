@@ -6,6 +6,7 @@ import { DEFAULT_OG_IMAGE } from "@/lib/og";
 import localFont from "next/font/local";
 import { Toaster } from "sonner";
 import { AnalyticsConsentProvider } from "@/components/analytics/AnalyticsConsentProvider";
+import { GoogleConsentDefaults } from "@/components/analytics/GoogleConsentDefaults";
 import { GoogleAnalytics } from "@/components/analytics/GoogleAnalytics";
 import { SensitiveNavigationBoundary } from "@/components/analytics/SensitiveNavigationBoundary";
 import { SignupConversion } from "@/components/analytics/SignupConversion";
@@ -78,6 +79,7 @@ export default function RootLayout({
     <html lang="ko" className={`${pretendard.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-background text-foreground font-[family-name:var(--font-pretendard)]!">
         <AnalyticsConsentProvider>
+          <GoogleConsentDefaults />
           <GoogleAnalytics />
           <SensitiveNavigationBoundary />
           <SignupConversion />

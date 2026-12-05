@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { GOOGLE_CONSENT_DEFAULTS_SCRIPT } from "../GoogleConsentDefaults";
 import {
   AnalyticsConsentProvider,
   useAnalyticsConsentState,
@@ -56,4 +57,13 @@ it("AN-CONSENT-UNIT-08 Provider 한 곳에서 여러 소비자의 계정 동의�
   expect(await screen.findAllByText("denied")).toHaveLength(2);
   expect(supabaseMocks.getUser).toHaveBeenCalledTimes(1);
   expect(supabaseMocks.readMaybeSingle).toHaveBeenCalledTimes(1);
+});
+
+it("CN-01 Consent Mode v2 기본값은 네 저장소 모두 denied다", () => {
+  expect(GOOGLE_CONSENT_DEFAULTS_SCRIPT).toContain('analytics_storage:"denied"');
+  expect(GOOGLE_CONSENT_DEFAULTS_SCRIPT).toContain('ad_storage:"denied"');
+  expect(GOOGLE_CONSENT_DEFAULTS_SCRIPT).toContain('ad_user_data:"denied"');
+  expect(GOOGLE_CONSENT_DEFAULTS_SCRIPT).toContain('ad_personalization:"denied"');
+  expect(GOOGLE_CONSENT_DEFAULTS_SCRIPT).not.toContain("clarity.ms");
+  expect(GOOGLE_CONSENT_DEFAULTS_SCRIPT).not.toContain("connect.facebook.net");
 });
