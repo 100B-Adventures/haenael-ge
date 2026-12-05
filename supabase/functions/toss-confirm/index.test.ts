@@ -609,6 +609,7 @@ Deno.test(
     setPaymentTestEnv();
     const realFetch = globalThis.fetch;
     const rpcBodies: Record<string, unknown>[] = [];
+    const creditActions: string[] = [];
     const orderId = "hnl_non_card_2000";
     const paymentKey = "payment_key_non_card_2000";
 
@@ -658,6 +659,7 @@ Deno.test(
         );
       }
       if (url.includes("/rest/v1/rpc/credit_purchase")) {
+        creditActions.push(String(JSON.parse(String(init?.body)).p_action));
         return Promise.resolve(
           new Response(JSON.stringify([{ operation_status: "VERIFYING" }]), {
             status: 200,
@@ -692,6 +694,148 @@ Deno.test(
       assertEquals(rpcBodies[0].p_target_status, "CANCELED");
       assertEquals(rpcBodies[0].p_payment_key, paymentKey);
       assertEquals(rpcBodies[0].p_amount_krw, 2000);
+      assertEquals(creditActions, ["BEGIN", "CANCELED"]);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  },
+);
+
+Deno.test(
+  "TC-APP-R8-M2 네트워크 응답 유실은 VERIFYING을 보존해 웹훅 복구를 허용한다",
+  async () => {
+    setPaymentTestEnv();
+    const realFetch = globalThis.fetch;
+    const actions: string[] = [];
+    globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
+      const url = typeof input === "string"
+        ? input
+        : input instanceof URL
+        ? input.href
+        : input.url;
+      if (url.includes("/rest/v1/payment?")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          id: 31,
+          amount_krw: 1000,
+          status: "READY",
+        }), { status: 200, headers: { "content-type": "application/json" } }));
+      }
+      if (url.includes("/rest/v1/rpc/credit_purchase")) {
+        actions.push(String(JSON.parse(String(init?.body)).p_action));
+        return Promise.resolve(new Response(
+          JSON.stringify([{ operation_status: "VERIFYING" }]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ));
+      }
+      if (url.endsWith("/v1/payments/confirm")) {
+        return Promise.reject(new TypeError("connection reset after request"));
+      }
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    }) as typeof fetch;
+    try {
+      const response = await handleTossConfirm(
+        paymentRequest("round8-network-loss", "round8-network-key", 1000),
+      );
+      assertEquals(response.status, 502);
+      assertEquals(actions, ["BEGIN"]);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  },
+);
+
+Deno.test(
+  "TC-APP-R8-M3 공급자가 명시적으로 거절한 주문은 CANCELED로 종결한다",
+  async () => {
+    setPaymentTestEnv();
+    const realFetch = globalThis.fetch;
+    const actions: string[] = [];
+    globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
+      const url = typeof input === "string"
+        ? input
+        : input instanceof URL
+        ? input.href
+        : input.url;
+      if (url.includes("/rest/v1/payment?")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          id: 32,
+          amount_krw: 1000,
+          status: "READY",
+        }), { status: 200, headers: { "content-type": "application/json" } }));
+      }
+      if (url.includes("/rest/v1/rpc/credit_purchase")) {
+        actions.push(String(JSON.parse(String(init?.body)).p_action));
+        return Promise.resolve(new Response(
+          JSON.stringify([{ operation_status: "VERIFYING" }]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ));
+      }
+      if (url.endsWith("/v1/payments/confirm")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          code: "NOT_FOUND_PAYMENT_SESSION",
+          message: "존재하지 않는 결제 정보입니다.",
+        }), { status: 400, headers: { "content-type": "application/json" } }));
+      }
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    }) as typeof fetch;
+    try {
+      const response = await handleTossConfirm(
+        paymentRequest("round8-rejected", "round8-rejected-key", 1000),
+      );
+      assertEquals(response.status, 502);
+      assertEquals(actions, ["BEGIN", "CANCELED"]);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  },
+);
+
+Deno.test(
+  "TC-APP-R8-M3 DONE이 아닌 승인 응답은 CANCELED로 종결한다",
+  async () => {
+    setPaymentTestEnv();
+    const realFetch = globalThis.fetch;
+    const actions: string[] = [];
+    const orderId = "round8-not-done";
+    const paymentKey = "round8-not-done-key";
+    globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
+      const url = typeof input === "string"
+        ? input
+        : input instanceof URL
+        ? input.href
+        : input.url;
+      if (url.includes("/rest/v1/payment?")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          id: 33,
+          amount_krw: 1000,
+          status: "READY",
+        }), { status: 200, headers: { "content-type": "application/json" } }));
+      }
+      if (url.includes("/rest/v1/rpc/credit_purchase")) {
+        actions.push(String(JSON.parse(String(init?.body)).p_action));
+        return Promise.resolve(new Response(
+          JSON.stringify([{ operation_status: "VERIFYING" }]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ));
+      }
+      if (url.endsWith("/v1/payments/confirm")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          paymentKey,
+          orderId,
+          status: "WAITING_FOR_DEPOSIT",
+          totalAmount: 1000,
+          method: "카드",
+          approvedAt: "2026-12-05T00:00:00Z",
+        }), { status: 200, headers: { "content-type": "application/json" } }));
+      }
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    }) as typeof fetch;
+    try {
+      const response = await handleTossConfirm(
+        paymentRequest(orderId, paymentKey, 1000),
+      );
+      assertEquals(response.status, 400);
+      assertEquals(actions, ["BEGIN", "CANCELED"]);
     } finally {
       globalThis.fetch = realFetch;
     }
