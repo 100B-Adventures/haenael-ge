@@ -8,6 +8,11 @@
 - 직전에 고친 파일: r16.md session-state.v2.md r17.md
 - ⚠ 이 줄 위로 서사를 세션이 직접 보강한다(훅은 기계가 아는 사실만 적는다).
 
+## 2026-12-05 21:35 KST · Codex 재발주, 픽셀 코드 완료·결정 등록
+- 20:00 Codex 발주는 위임문 파일이 훅에 막혀 안 만들어진 채 빈 과제로 나가 rc=7 산출 0. 21:26 파일을 만든 뒤 재발주(task 20261205-212636-3194385, M-1 포함 확인).
+- 픽셀: Claude code-builder f38e751(feat/meta-pixel-20261205, push·CI 발주). 시험 11건·vitest 686·build 통과(보고). GA4 와 같은 조건이라 동의 배너 없는 지금은 수집 0 → OD-haenael-20261205-meta-pixel-consent 등록(추천 A 가입 화면 선택 체크). 처리방침 "픽셀 제거" 문구, D-059 후속 기록, Vercel env 는 결정 뒤.
+- pixel worktree node_modules 1.4G 를 /mnt/hdd/.trash-114/pixel-nm-20261205 로 이동(114 루트 98%).
+
 ## 2026-12-05 20:05 KST · Codex 결함 4건 수정 발주, Meta 픽셀 접수
 - Codex 한도는 07:32 에 풀렸으나 이 세션이 회장 발화 없이 대기해 19:59 에야 발주(12시간 지연, 실수 기록). 발주문 scratchpad app10.md, 결과 = 커밋 해시·시험 로그·남은 차단.
 - 그로스 세션 [작업지시]: 운영에 Meta 픽셀 1678305073814051 없음. worktree /Users/sj/sj_code_master/haenael-ge-pixel(feat/meta-pixel-20261205, PR #15 f3145e6 위)에서 Claude code-builder 진행 중. 운영 배포는 회장 원문 승인 필요, 동의 없이 켤지는 GA4 동의 모드 미결정과 묶어 회장에게 올림. 접수 회신 = .claude 우편함.
