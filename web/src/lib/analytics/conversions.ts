@@ -1,9 +1,10 @@
 // lib/analytics/conversions.ts — 동의 후 GA4 전환 이벤트 한 곳(2026-11-05).
-// 닉네임·전화번호·이메일은 넘기지 않는다. Meta 픽셀은 광고 집행 전까지 로드하지 않는다.
+// 닉네임·전화번호·이메일은 넘기지 않는다. Meta 픽셀 CompleteRegistration 은 가입 전환에서 GA4 sign_up 과 같은 자리에서 보낸다(켜짐 조건은 meta-pixel.ts).
 // Lead 는 없다: lead-capture 함수는 있으나 웹 화면이 호출하지 않는다.
 
 import { isSensitiveAnalyticsPath, trackEvent } from "@/lib/analytics";
 import { hasAnalyticsConsent } from "@/lib/analytics/consent";
+import { trackMetaPixelEvent } from "@/lib/analytics/meta-pixel";
 
 export const SIGNUP_MARK_COOKIE = "hg_signup_mark";
 export const LOGIN_MARK_COOKIE = "hg_login_mark";
@@ -32,6 +33,7 @@ export async function trackSignUpConversion(userId: string): Promise<boolean> {
   const eventId = `haenael-signup:${userId}`;
   const gaQueued = trackEvent("sign_up", { event_id: eventId });
   if (!gaQueued) return false;
+  trackMetaPixelEvent("CompleteRegistration", window.location.pathname, { eventId });
   markSent(marker);
   return true;
 }

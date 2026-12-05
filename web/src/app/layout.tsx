@@ -7,6 +7,7 @@ import localFont from "next/font/local";
 import { Toaster } from "sonner";
 import { AnalyticsConsentProvider } from "@/components/analytics/AnalyticsConsentProvider";
 import { GoogleAnalytics } from "@/components/analytics/GoogleAnalytics";
+import { MetaPixel } from "@/components/analytics/MetaPixel";
 import { SensitiveNavigationBoundary } from "@/components/analytics/SensitiveNavigationBoundary";
 import { SignupConversion } from "@/components/analytics/SignupConversion";
 import { ConditionalFooter } from "@/components/common/ConditionalFooter";
@@ -79,6 +80,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col bg-background text-foreground font-[family-name:var(--font-pretendard)]!">
         <AnalyticsConsentProvider>
           <GoogleAnalytics />
+          <MetaPixel />
           <SensitiveNavigationBoundary />
           <SignupConversion />
           <WhatsNewCard />
