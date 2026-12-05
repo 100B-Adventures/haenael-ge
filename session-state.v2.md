@@ -16,6 +16,10 @@
 - 직전에 고친 파일: r16.md session-state.v2.md r17.md
 - ⚠ 이 줄 위로 서사를 세션이 직접 보강한다(훅은 기계가 아는 사실만 적는다).
 
+## 2026-12-06 03:10 KST · Codex 한도 12-10 16:41 까지 소진, 회장 결정 대기
+- 10회차 수정 Codex 재개가 시작 직후 usage limit(리셋 12-10 16:41)으로 중단, 코드 변경 0. ops-issues 맨 위 기록.
+- 회장에게 3건: ①N-1 을 Claude 로 지금 고칠지(추천, 리뷰는 Sonnet + 출시 전 Codex) ②픽셀 동의 방식(추천 A) ③앱 식별자.
+
 ## 2026-12-06 03:0x KST · 9회차 BLOCK(차단 1), Codex 10회차 수정 발주
 - 9회차 리뷰 a7de8d0(push): M-1·M-3·M-4 닫힘. N-1 차단 = 토스 4xx 를 모두 확정 거절로 보고 취소 종결 → ALREADY_PROCESSED_PAYMENT·PROVIDER_ERROR 때 결제 승인됐는데 응원 미생성·환불 없음(main 회귀). minor 6(m-9-1 새 함수 GlitchTip 미적용, m-9-2 env 계약이 웹 배포 막음, m-9-3 29분 주문으로 탈퇴 방해, m-9-4 늦은 Apple 검증 502, m-2·m-7 이월).
 - Codex 같은 스레드 재개(app11.md): N-1 + m-9-1·m-9-2, m-9-3·m-9-4 는 작으면. 다음 = CI → 10회차 Claude 리뷰.
