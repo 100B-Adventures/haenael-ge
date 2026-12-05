@@ -250,12 +250,6 @@ BEGIN
   END IF;
 
   IF p_action = 'BEGIN' THEN
-    IF NOT (p_channel = 'WEB_TOSS' AND v_payment.status = 'DONE') AND EXISTS (
-      SELECT 1 FROM public.account_deletion_job AS deletion_job
-      WHERE deletion_job.member_id IN (v_recipient, v_supporter)
-    ) THEN
-      RAISE EXCEPTION 'account_deletion_in_progress' USING ERRCODE = '55000';
-    END IF;
     IF v_operation.operation_key IS NOT NULL THEN
       IF v_operation.ownership_fingerprint <> v_fingerprint THEN
         RAISE EXCEPTION 'transaction_owner_mismatch' USING ERRCODE = '23514';
@@ -264,6 +258,15 @@ BEGIN
         v_recipient, NULL::integer, NULL::timestamptz,
         false, NULL::text, NULL::text, NULL::text;
       RETURN;
+    END IF;
+    -- A deletion job blocks only a new payment. An existing VERIFYING or
+    -- RECOVERY_REQUIRED operation must remain resumable, otherwise both the
+    -- payment and the deletion job can be stranded forever.
+    IF NOT (p_channel = 'WEB_TOSS' AND v_payment.status = 'DONE') AND EXISTS (
+      SELECT 1 FROM public.account_deletion_job AS deletion_job
+      WHERE deletion_job.member_id IN (v_recipient, v_supporter)
+    ) THEN
+      RAISE EXCEPTION 'account_deletion_in_progress' USING ERRCODE = '55000';
     END IF;
     IF p_channel <> 'WEB_TOSS'
        AND (v_intent.status <> 'CREATED' OR v_intent.expires_at <= now()) THEN
