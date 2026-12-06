@@ -1,5 +1,13 @@
 # session-state.v2 — 해낼게 v2 지금 버전 세션 인계
 
+## [2026-12-06 20:45 KST] compact 마크 (auto)
+- 세션 c028df6e · 라인 v2 · 브랜치 session/core-20261015
+- 직전 커밋: dd411af docs(ops,state): 2.4.6 live with analytics default-on
+- compact 직전 컨텍스트: 271329 토큰
+- 마지막 회장 요청: <task-notification> <task-id>a7119064e43eb4437</task-id> <tool-use-id>toolu_01FwRDqkXZ75gAbxbT8MEVEW</tool-use-id> <output-file>/tmp/claude-1000/-Users-sj-sj-code-master-haenael-ge/c028df6e-cdc9-43a9-ac2b-48c8a86f9667/tasks/a7119064e43eb4437.output</output-file> <status>completed</status> <summary>A
+- 직전에 고친 파일: session-state.v2.md r17.md app10.md app11.md r18.md
+- ⚠ 이 줄 위로 서사를 세션이 직접 보강한다(훅은 기계가 아는 사실만 적는다).
+
 목적: 해낼게 지금 버전(웹 2.4.x 운영)을 유지하고, iOS·Android·앱인토스 결제 앱을 출시 가능 상태까지 올린다.
 
 ## 목표 지도
@@ -15,6 +23,12 @@
 - 마지막 회장 요청: <task-notification> <task-id>aeabdf0295cd76151</task-id> <tool-use-id>toolu_01AnH8EAzy8tPhd6zuks2Nus</tool-use-id> <output-file>/tmp/claude-1000/-Users-sj-sj-code-master-haenael-ge/c028df6e-cdc9-43a9-ac2b-48c8a86f9667/tasks/aeabdf0295cd76151.output</output-file> <status>completed</status> <summary>A
 - 직전에 고친 파일: r16.md session-state.v2.md r17.md
 - ⚠ 이 줄 위로 서사를 세션이 직접 보강한다(훅은 기계가 아는 사실만 적는다).
+
+## 2026-12-06 17:3x KST · 회장 답 D-065(동의 없이 분석·픽셀), 구현 진행
+- 회장 원문 "하라고. 동의 안해도 받을수있잖아."(12-06 16:56 growth-controller, requests 로그 확인) = 안 B. D-065 기록 b3b396b, OD 닫음.
+- 픽셀 에이전트 이어서: 기본 로드(비로그인 포함)·거부 수단·처리방침 고지. 다음 = PR #15 와 묶어 리뷰(다른 모델)·CI → irreversible-approve(같은 원문) → 운영 배포 → g/collect·facebook tr 관찰.
+- 그로스에 회신, 같은 원문이 경제링고 승인(irreversible 412행)에도 붙은 것 지적.
+- 19:4x: 2.4.6 운영 반영(health 2.4.6·46a131d 관찰). main ff 46a131d, PR #15 병합. CI 47637240779 success. 비로그인 헤드리스: GA4·Clarity·픽셀 로드, facebook tr PageView 1건. 남은 것: CSP connect-src 에 www.google.com 추가(다음 판), 114 에서 GA collect 차단은 실제 브라우저로 그로스가 확인, Meta 이벤트 관리자·GA4 내부 필터·Clarity 가림 설정 미검증.
 
 ## 2026-12-06 10:0x KST · 그로스: 비로그인 방문자 분석 0, 배너 요청은 D-060② 충돌
 - 그로스 세션 실측: 비로그인 방문자 GA4·Clarity·픽셀 0, 운영 GA4 세션 11-26 뒤 9일 0. 원인 = D-060② 배너 제거 + 80ad061 account-consent.ts 36-39.
