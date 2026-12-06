@@ -49,7 +49,7 @@ export function AnalyticsConsentProvider({ children }: { children: React.ReactNo
       ? createClient().auth.onAuthStateChange((event) => {
         if (event === "SIGNED_OUT") {
           clearAnalyticsConsent();
-          setState({ consent: null, isAuthenticated: false });
+          setState({ consent: getAnalyticsConsent(), isAuthenticated: false });
           return;
         }
         void syncAccount();

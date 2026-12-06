@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Suspense, useEffect } from "react";
 import { initGA, isSensitiveAnalyticsPath, trackPageView } from "@/lib/analytics";
 import { syncInternalMarker } from "@/lib/analytics/internal-marker";
+import { isAnalyticsAllowed } from "@/lib/analytics/consent";
 import { useAnalyticsConsent } from "@/lib/analytics/useAnalyticsConsent";
 import { isAnalyticsProductionHost } from "@/lib/site-host";
 
@@ -33,7 +34,7 @@ export function GoogleAnalytics() {
   const measurementId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
   if (
     process.env.NODE_ENV !== "production" ||
-    consent !== "granted" ||
+    !isAnalyticsAllowed(consent) ||
     !isAnalyticsProductionHost() ||
     !measurementId ||
     measurementId === "G-XXXXXXXXXX" ||

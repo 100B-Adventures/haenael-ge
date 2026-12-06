@@ -8,6 +8,7 @@ import { Toaster } from "sonner";
 import { AnalyticsConsentProvider } from "@/components/analytics/AnalyticsConsentProvider";
 import { GoogleAnalytics } from "@/components/analytics/GoogleAnalytics";
 import { MetaPixel } from "@/components/analytics/MetaPixel";
+import { MicrosoftClarity } from "@/components/analytics/MicrosoftClarity";
 import { SensitiveNavigationBoundary } from "@/components/analytics/SensitiveNavigationBoundary";
 import { SignupConversion } from "@/components/analytics/SignupConversion";
 import { ConditionalFooter } from "@/components/common/ConditionalFooter";
@@ -81,6 +82,7 @@ export default function RootLayout({
         <AnalyticsConsentProvider>
           <GoogleAnalytics />
           <MetaPixel />
+          <MicrosoftClarity />
           <SensitiveNavigationBoundary />
           <SignupConversion />
           <WhatsNewCard />

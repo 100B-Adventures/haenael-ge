@@ -65,13 +65,39 @@ describe("계정 분석 동의", () => {
     expect(mocks.updateMaybeSingle).not.toHaveBeenCalled();
   });
 
-  it("AN-CONSENT-UNIT-05 계정 선택 전 다른 회원의 로컬 동의는 이관하지 않는다", async () => {
+  it("AN-CONSENT-UNIT-05 계정 선택 전에는 로컬 granted 를 계정에 이관하지 않고 로컬 값을 따른다(D-065)", async () => {
     setAnalyticsConsent("granted");
     mocks.readMaybeSingle.mockResolvedValue({ data: { analytics_consent: null }, error: null });
 
-    await expect(resolveAnalyticsConsentFromAccount()).resolves.toBeNull();
+    await expect(resolveAnalyticsConsentFromAccount()).resolves.toBe("granted");
     expect(mocks.updateMaybeSingle).not.toHaveBeenCalled();
-    expect(window.localStorage.getItem(ANALYTICS_CONSENT_KEY)).toBeNull();
+  });
+
+  it("AN-CONSENT-UNIT-07 비로그인은 저장된 값이 없으면 null(기본 켜짐), 거부값은 지우지 않고 그대로 돌려준다(D-065)", async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: null }, error: { name: "AuthSessionMissingError" } });
+    await expect(resolveAnalyticsConsentFromAccount()).resolves.toBeNull();
+    setAnalyticsConsent("denied");
+    await expect(resolveAnalyticsConsentFromAccount()).resolves.toBe("denied");
+    expect(window.localStorage.getItem(ANALYTICS_CONSENT_KEY)).toBe("denied");
+  });
+
+  it("AN-CONSENT-UNIT-08 clearAnalyticsConsent(로그아웃)는 거부값을 지우지 않는다", async () => {
+    const { clearAnalyticsConsent } = await import("@/lib/analytics/consent");
+    setAnalyticsConsent("denied");
+    clearAnalyticsConsent();
+    expect(window.localStorage.getItem(ANALYTICS_CONSENT_KEY)).toBe("denied");
+  });
+
+  it("AN-CONSENT-UNIT-09 끄기(denied) 즉시 GA4 consent update denied · Clarity·Meta 철회를 보낸다", () => {
+    const gtag = vi.fn();
+    const clarity = vi.fn();
+    const fbq = vi.fn();
+    Object.assign(window, { gtag, clarity, fbq });
+    setAnalyticsConsent("denied");
+    expect(gtag).toHaveBeenCalledWith("consent", "update", expect.objectContaining({ analytics_storage: "denied", ad_storage: "denied" }));
+    expect(clarity).toHaveBeenCalledWith("consentv2", expect.objectContaining({ analytics_Storage: "denied" }));
+    expect(fbq).toHaveBeenCalledWith("consent", "revoke");
+    delete (window as Partial<Window>).gtag; delete (window as Partial<Window>).clarity; delete (window as Partial<Window>).fbq;
   });
 
   it("AN-CONSENT-UNIT-06 로컬 거부만 선택 전 계정에 안전하게 이관한다", async () => {

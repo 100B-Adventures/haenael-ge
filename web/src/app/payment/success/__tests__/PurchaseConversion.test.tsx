@@ -191,8 +191,8 @@ it("신뢰 가능한 서버 전송자가 DB에 반영한 sent 상태는 terminal
   expect(trackPurchaseMock).not.toHaveBeenCalled();
 });
 
-it("분석 동의 전에는 provider 전송과 lease 갱신을 시작하지 않는다", () => {
-  consentState.value = null;
+it("분석을 거부했으면 provider 전송과 lease 갱신을 시작하지 않는다(D-065)", () => {
+  consentState.value = "denied";
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
 

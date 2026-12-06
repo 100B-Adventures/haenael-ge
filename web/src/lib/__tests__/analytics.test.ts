@@ -30,8 +30,8 @@ describe("GA4 page path privacy", () => {
     expect(gtag).not.toHaveBeenCalled();
   });
 
-  it("분석 동의 전에는 일반 경로 event도 보내거나 queue하지 않는다", () => {
-    window.localStorage.removeItem(ANALYTICS_CONSENT_KEY);
+  it("분석을 거부한 브라우저는 일반 경로 event도 보내거나 queue하지 않는다(D-065)", () => {
+    window.localStorage.setItem(ANALYTICS_CONSENT_KEY, "denied");
     window.gtag = undefined;
     window.dataLayer = undefined;
 

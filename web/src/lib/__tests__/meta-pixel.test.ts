@@ -13,7 +13,7 @@ function fbqCalls(): unknown[][] {
 beforeEach(() => {
   window.localStorage.clear();
   document.cookie = `${INTERNAL_MARKER_KEY}=; Max-Age=0; Path=/`;
-  window.localStorage.setItem(ANALYTICS_CONSENT_KEY, "granted");
+  // 동의 값 없음 = 기본 켜짐(D-065)
   // 운영 호스트 판정: E2E 가로채기 키(site-host)와 같은 길로 GA4 와 동일 조건을 만든다.
   window.localStorage.setItem("haenael_analytics_e2e_intercepted_v1", "1");
   vi.stubEnv("NODE_ENV", "production");
@@ -48,11 +48,15 @@ describe("Meta 픽셀 켜짐 조건 (GA4 와 같은 조건 + ID + 내부 표식)
     expect(isMetaPixelActive("/")).toBe(false);
   });
 
-  it("MP-04 동의가 없거나 결제·초대 경로면 끈다", () => {
+  it("MP-04 결제·초대 경로이거나 사용자가 거부했으면 끈다", () => {
     expect(isMetaPixelActive("/payment/success")).toBe(false);
     expect(isMetaPixelActive("/invite/abc")).toBe(false);
     window.localStorage.setItem(ANALYTICS_CONSENT_KEY, "denied");
     expect(isMetaPixelActive("/")).toBe(false);
+  });
+
+  it("MP-04b 동의 값이 없어도(비로그인 기본) 켜진다", () => {
+    expect(isMetaPixelActive("/")).toBe(true);
   });
 
   it("MP-05 개발 빌드(NODE_ENV!=production)에서는 켜지지 않는다", () => {

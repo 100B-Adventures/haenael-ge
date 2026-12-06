@@ -66,8 +66,8 @@ describe("GA4 전환 이벤트", () => {
     expect(Reflect.get(window, "fbq")).toBeUndefined();
   });
 
-  it("명시적 동의 전에는 GA4를 전송하지 않는다", async () => {
-    window.localStorage.removeItem(ANALYTICS_CONSENT_KEY);
+  it("분석을 거부한 브라우저는 GA4를 전송하지 않는다(D-065)", async () => {
+    window.localStorage.setItem(ANALYTICS_CONSENT_KEY, "denied");
     const queued = await trackPurchaseConversion("order-no-consent", 3000, "event-no-consent");
 
     expect(queued).toBe(false);

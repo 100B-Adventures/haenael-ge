@@ -4,13 +4,14 @@ import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { initMetaPixel, isMetaPixelActive, META_PIXEL_SCRIPT_SRC, trackMetaPixelEvent } from "@/lib/analytics/meta-pixel";
+import { isAnalyticsAllowed } from "@/lib/analytics/consent";
 import { useAnalyticsConsent } from "@/lib/analytics/useAnalyticsConsent";
 
 /** GA4 와 같은 조건(+픽셀 ID·내부 표식 아님)에서만 픽셀을 싣고, 라우트마다 PageView 한 번. */
 export function MetaPixel() {
   const pathname = usePathname();
   const consent = useAnalyticsConsent();
-  const active = consent === "granted" && isMetaPixelActive(pathname);
+  const active = isAnalyticsAllowed(consent) && isMetaPixelActive(pathname);
 
   useEffect(() => {
     if (!active) return;

@@ -4,8 +4,9 @@ import { ANALYTICS_CONSENT_KEY } from "@/lib/analytics/consent";
 import { INTERNAL_MARKER_KEY } from "@/lib/analytics/internal-marker";
 
 let mockPath = "/";
+let mockConsent: "granted" | "denied" | null = null;
 vi.mock("next/navigation", () => ({ usePathname: () => mockPath }));
-vi.mock("@/lib/analytics/useAnalyticsConsent", () => ({ useAnalyticsConsent: () => "granted" }));
+vi.mock("@/lib/analytics/useAnalyticsConsent", () => ({ useAnalyticsConsent: () => mockConsent }));
 vi.mock("next/script", () => ({
   default: (props: { src: string }) => <i data-testid="pixel-script" data-src={props.src} />,
 }));
@@ -18,13 +19,13 @@ const calls = () => (window.fbq?.queue ?? []).map((a) => Array.from(a as unknown
 beforeEach(() => {
   window.localStorage.clear();
   document.cookie = `${INTERNAL_MARKER_KEY}=; Max-Age=0; Path=/`;
-  window.localStorage.setItem(ANALYTICS_CONSENT_KEY, "granted");
   window.localStorage.setItem("haenael_analytics_e2e_intercepted_v1", "1");
   vi.stubEnv("NODE_ENV", "production");
   vi.stubEnv("NEXT_PUBLIC_META_PIXEL_ID", PIXEL);
   delete window.fbq;
   delete window.haenaelMetaPixelId;
   mockPath = "/";
+  mockConsent = null;
 });
 
 afterEach(() => {
@@ -41,6 +42,14 @@ describe("MetaPixel 컴포넌트", () => {
     rerender(<MetaPixel />);
     expect(calls().filter((c) => c[1] === "PageView")).toHaveLength(2);
     expect(container).toBeTruthy();
+  });
+
+  it("MPC-01b 거부(denied)하면 스크립트도 fbq 도 없다", () => {
+    mockConsent = "denied";
+    window.localStorage.setItem(ANALYTICS_CONSENT_KEY, "denied");
+    const { queryByTestId } = render(<MetaPixel />);
+    expect(queryByTestId("pixel-script")).toBeNull();
+    expect(window.fbq).toBeUndefined();
   });
 
   it("MPC-02 내부 표식이면 스크립트도 fbq 도 없다", () => {

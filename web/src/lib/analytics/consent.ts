@@ -19,8 +19,17 @@ export function getAnalyticsConsent(): AnalyticsConsent | null {
   }
 }
 
+/**
+ * D-065(2026-12-06): 분석·광고 측정은 동의 없이 기본으로 켜고, 사용자가 거부(denied)하면 끈다.
+ * 함수 이름은 호출처 호환을 위해 유지한다. true = "측정해도 된다"(거부하지 않았다).
+ */
 export function hasAnalyticsConsent(): boolean {
-  return getAnalyticsConsent() === "granted";
+  return getAnalyticsConsent() !== "denied";
+}
+
+/** 컴포넌트용: 계정 확인이 끝났고(undefined 아님) 거부하지 않았으면 측정한다. */
+export function isAnalyticsAllowed(consent: AnalyticsConsent | null | undefined): boolean {
+  return consent !== undefined && consent !== "denied";
 }
 
 function expireCookie(name: string) {
@@ -41,6 +50,8 @@ export function clearAnalyticsCookies(): void {
 
 export function clearAnalyticsConsent(): void {
   if (typeof window === "undefined") return;
+  // 거부값은 로그아웃·비로그인 확인에서도 지우지 않는다. 지우면 거부한 사람이 다시 측정된다(D-065).
+  if (getAnalyticsConsent() === "denied") return;
   const hadStoredConsent = getAnalyticsConsent() !== null;
   window.haenaelGtagPending = [];
   window.gtag?.("consent", "update", {
@@ -83,6 +94,7 @@ export function setAnalyticsConsent(consent: AnalyticsConsent): void {
       ad_Storage: "denied",
       analytics_Storage: "denied",
     });
+    window.fbq?.("consent", "revoke");
     clearAnalyticsCookies();
   }
   window.dispatchEvent(new CustomEvent(ANALYTICS_CONSENT_EVENT, { detail: consent }));
