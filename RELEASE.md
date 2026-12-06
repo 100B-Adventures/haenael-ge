@@ -1,3 +1,35 @@
+# 릴리스 후보 매니페스트: 해낼게 2.4.6
+
+```yaml
+release: 2.4.6
+release_tag: 2.4.6+analytics-default-on
+date: 2026-12-06
+status: build
+line: v2
+delivery: Vercel web
+deployment_order: 1) Vercel Production 환경값 NEXT_PUBLIC_META_PIXEL_ID·NEXT_PUBLIC_CLARITY_ID 확인(컨트롤러 등록 완료) 2) 병합 전 CI 재실행 3) Vercel 웹 배포 4) 운영에서 Events Manager 테스트 이벤트로 PageView 1건·자동 고급 매칭 꺼짐 확인
+canonical_url: https://haenael-ge.vercel.app
+parent_release: 2.4.5 (c4c649a, 운영 2.4.5 기준)
+reason: 승인 근거 D-065(분석·광고 측정은 동의 없이 싣고 거부 수단을 둔다) · 독립 리뷰 재검 PASS 95e1b28. 광고 전환 집계를 위해 Meta 픽셀 추가, GA4 내부 표식 PR #15 포함
+public_note:
+  title: "방문 통계 수집과 끄는 방법이 바뀌었어요"
+  summary: "서비스 개선과 광고 성과를 확인하려고 방문 통계를 수집해요. 이름·전화번호·이메일은 보내지 않고, 개인정보처리방침의 분석·광고 측정 끄기에서 언제든 끌 수 있어요."
+  notify: false
+  try_href: /privacy
+  feedback_href: /updates#feedback
+ships:
+  web: GA4·Microsoft Clarity·Meta 픽셀 기본 켜짐(거부 시 미로드), 분석·광고 측정 끄기 설정, Meta 픽셀 autoConfig·pushState 자동 전송 차단, 내부 표식 링크(PR #15), 개인정보처리방침 개정(시행일 2026-12-06)
+  edge_functions: none
+  migrations: none
+  env: Vercel Production 필수 NEXT_PUBLIC_META_PIXEL_ID, NEXT_PUBLIC_CLARITY_ID
+privacy: 입력란 값·닉네임·전화·이메일은 전송하지 않음, /payment·/invite 주소는 측정하지 않음, 거부는 계정에 저장되고 켜짐보다 우선
+approval: D-065, 리뷰 95e1b28
+CI: 병합 전 재실행 예정
+qa_gate:
+  approved: false
+  evidence: 독립 코드리뷰 PASS(95e1b28). 외부 Meta·GA4·Clarity 실수신과 GA4 내부 트래픽 필터 활성 여부는 운영 배포 뒤 미검증
+```
+
 # 릴리스 후보 매니페스트: 해낼게 2.4.5
 
 ```yaml

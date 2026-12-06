@@ -2,6 +2,16 @@
   "source": "RELEASE.md",
   "releases": [
     {
+      "version": "2.4.6",
+      "releaseTag": "2.4.6+analytics-default-on",
+      "date": "2026-12-06",
+      "title": "방문 통계 수집과 끄는 방법이 바뀌었어요",
+      "summary": "서비스 개선과 광고 성과를 확인하려고 방문 통계를 수집해요. 이름·전화번호·이메일은 보내지 않고, 개인정보처리방침의 분석·광고 측정 끄기에서 언제든 끌 수 있어요.",
+      "notify": false,
+      "tryHref": "/privacy",
+      "feedbackHref": "/updates#feedback"
+    },
+    {
       "version": "2.4.5",
       "releaseTag": "2.4.5+fix-cheerwords-glitchtip",
       "date": "2026-11-27",
@@ -19,16 +29,6 @@
       "summary": "친구가 새 목표를 만들면 알림 배지에 알려 드리고, 누르면 그 목표로 바로 이동해요.",
       "notify": false,
       "tryHref": "/friends",
-      "feedbackHref": "/updates#feedback"
-    },
-    {
-      "version": "2.4.3",
-      "releaseTag": "2.4.3+kakao-social-ios-og-bundle",
-      "date": "2026-11-26",
-      "title": "카카오톡 안에서도 로그인하고 친구 목표를 더 또렷하게 볼 수 있어요",
-      "summary": "로그인과 결제 오류 안내를 다듬고, 친구 사진·소개·응원 기록과 목표 사진 표시를 고쳤어요.",
-      "notify": false,
-      "tryHref": "/my",
       "feedbackHref": "/updates#feedback"
     },
     {
