@@ -1,5 +1,13 @@
 # session-state.v2 — 해낼게 v2 지금 버전 세션 인계
 
+## [2026-12-06 20:45 KST] compact 마크 (auto)
+- 세션 c028df6e · 라인 v2 · 브랜치 session/core-20261015
+- 직전 커밋: dd411af docs(ops,state): 2.4.6 live with analytics default-on
+- compact 직전 컨텍스트: 271329 토큰
+- 마지막 회장 요청: <task-notification> <task-id>a7119064e43eb4437</task-id> <tool-use-id>toolu_01FwRDqkXZ75gAbxbT8MEVEW</tool-use-id> <output-file>/tmp/claude-1000/-Users-sj-sj-code-master-haenael-ge/c028df6e-cdc9-43a9-ac2b-48c8a86f9667/tasks/a7119064e43eb4437.output</output-file> <status>completed</status> <summary>A
+- 직전에 고친 파일: session-state.v2.md r17.md app10.md app11.md r18.md
+- ⚠ 이 줄 위로 서사를 세션이 직접 보강한다(훅은 기계가 아는 사실만 적는다).
+
 목적: 해낼게 지금 버전(웹 2.4.x 운영)을 유지하고, iOS·Android·앱인토스 결제 앱을 출시 가능 상태까지 올린다.
 
 ## 목표 지도
