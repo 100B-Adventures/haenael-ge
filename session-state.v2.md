@@ -20,7 +20,7 @@
 - 회장 원문 "하라고. 동의 안해도 받을수있잖아."(12-06 16:56 growth-controller, requests 로그 확인) = 안 B. D-065 기록 b3b396b, OD 닫음.
 - 픽셀 에이전트 이어서: 기본 로드(비로그인 포함)·거부 수단·처리방침 고지. 다음 = PR #15 와 묶어 리뷰(다른 모델)·CI → irreversible-approve(같은 원문) → 운영 배포 → g/collect·facebook tr 관찰.
 - 그로스에 회신, 같은 원문이 경제링고 승인(irreversible 412행)에도 붙은 것 지적.
-- 18:4x: 기본 켜기 커밋 8849403 push, CI 발주, Opus 독립 리뷰 진행(산출 docs/qa/review-analytics-default-on-v1.0.0-claude-opus-20261206.md). 다음 = 둘 다 통과 → irreversible-approve → 운영 배포 → 비로그인 g/collect·facebook tr 관찰.
+- 19:0x: 8849403 CI 47634523489 success. Opus 리뷰 cfdd55c BLOCK(MAJOR 2: 픽셀 autoConfig 미차단 → 폼 값 전송 가능, disablePushState 없음 → PageView 2배·초대 토큰 주소). 같은 작성 에이전트에 수정 지시(env 운영 필수, 처리방침 내부 방문 문구, 거부값 계정 전환 포함). 다음 = 수정 → CI → 재리뷰 → 배포.
 
 ## 2026-12-06 10:0x KST · 그로스: 비로그인 방문자 분석 0, 배너 요청은 D-060② 충돌
 - 그로스 세션 실측: 비로그인 방문자 GA4·Clarity·픽셀 0, 운영 GA4 세션 11-26 뒤 9일 0. 원인 = D-060② 배너 제거 + 80ad061 account-consent.ts 36-39.
