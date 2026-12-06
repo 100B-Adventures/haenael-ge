@@ -20,7 +20,7 @@
 - 회장 원문 "하라고. 동의 안해도 받을수있잖아."(12-06 16:56 growth-controller, requests 로그 확인) = 안 B. D-065 기록 b3b396b, OD 닫음.
 - 픽셀 에이전트 이어서: 기본 로드(비로그인 포함)·거부 수단·처리방침 고지. 다음 = PR #15 와 묶어 리뷰(다른 모델)·CI → irreversible-approve(같은 원문) → 운영 배포 → g/collect·facebook tr 관찰.
 - 그로스에 회신, 같은 원문이 경제링고 승인(irreversible 412행)에도 붙은 것 지적.
-- 19:1x: 재리뷰 PASS 95e1b28(MAJOR 0, MINOR 5). CI 9fd46ea 는 env 계약만 실패(새 필수 env 미등록) → Vercel Production 에 NEXT_PUBLIC_META_PIXEL_ID·NEXT_PUBLIC_CLARITY_ID 추가(관찰: env ls). 2.4.6 버전·CHANGELOG 작성 에이전트에 지시. 다음 = CI 재실행 → main 병합 → irreversible-approve(D-065 원문) → vercel deploy → health 2.4.6 → 비로그인 g/collect·facebook tr 관찰.
+- 19:4x: 2.4.6 운영 반영(health 2.4.6·46a131d 관찰). main ff 46a131d, PR #15 병합. CI 47637240779 success. 비로그인 헤드리스: GA4·Clarity·픽셀 로드, facebook tr PageView 1건. 남은 것: CSP connect-src 에 www.google.com 추가(다음 판), 114 에서 GA collect 차단은 실제 브라우저로 그로스가 확인, Meta 이벤트 관리자·GA4 내부 필터·Clarity 가림 설정 미검증.
 
 ## 2026-12-06 10:0x KST · 그로스: 비로그인 방문자 분석 0, 배너 요청은 D-060② 충돌
 - 그로스 세션 실측: 비로그인 방문자 GA4·Clarity·픽셀 0, 운영 GA4 세션 11-26 뒤 9일 0. 원인 = D-060② 배너 제거 + 80ad061 account-consent.ts 36-39.
