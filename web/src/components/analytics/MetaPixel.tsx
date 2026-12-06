@@ -20,5 +20,6 @@ export function MetaPixel() {
   }, [active, pathname]);
 
   if (!active) return null;
+  initMetaPixel(); // 멱등. fbevents.js 태그가 붙기 전에 스텁·autoConfig·disablePushState 를 둔다.
   return <Script id="meta-pixel-sdk" src={META_PIXEL_SCRIPT_SRC} strategy="afterInteractive" />;
 }

@@ -1,4 +1,4 @@
-// lib/analytics/conversions.ts — 동의 후 GA4 전환 이벤트 한 곳(2026-11-05).
+// lib/analytics/conversions.ts — GA4 전환 이벤트 한 곳(2026-11-05, D-065 이후 거부하지 않은 모두).
 // 닉네임·전화번호·이메일은 넘기지 않는다. Meta 픽셀 CompleteRegistration 은 가입 전환에서 GA4 sign_up 과 같은 자리에서 보낸다(켜짐 조건은 meta-pixel.ts).
 // Lead 는 없다: lead-capture 함수는 있으나 웹 화면이 호출하지 않는다.
 

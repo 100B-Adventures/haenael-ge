@@ -69,7 +69,15 @@ describe("Meta 픽셀 켜짐 조건 (GA4 와 같은 조건 + ID + 내부 표식)
     initMetaPixel();
     initMetaPixel();
     expect(trackMetaPixelEvent("PageView", "/")).toBe(true);
-    expect(fbqCalls()).toEqual([["init", PIXEL], ["track", "PageView"]]);
+    // autoConfig=false 가 init 보다 먼저(폼 값 자동 전송 차단), 자동 PageView 도 끈다.
+    expect(fbqCalls()).toEqual([["set", "autoConfig", false, PIXEL], ["init", PIXEL], ["track", "PageView"]]);
+    expect(window.fbq?.disablePushState).toBe(true);
+  });
+
+  it("MP-06b 민감 경로(/invite/<토큰>)로는 PageView 를 보내지 않는다 — 토큰 주소가 Meta 로 가지 않는다", () => {
+    initMetaPixel();
+    expect(trackMetaPixelEvent("PageView", "/invite/secret-token")).toBe(false);
+    expect(fbqCalls().some((c) => c[1] === "PageView")).toBe(false);
   });
 
   it("MP-07 가입 완료 때 CompleteRegistration 이 eventID 와 함께 1회, 같은 회원 재호출은 0회", async () => {

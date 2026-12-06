@@ -1,7 +1,10 @@
 // lib/analytics/meta-pixel.ts — Meta 픽셀(2026-12-05). 광고 전환 집계용.
-// 켜지는 조건은 GA4(GoogleAnalytics.tsx)와 같다: 운영 빌드 + 운영 호스트 + 분석 동의 granted +
-// 결제·초대 경로 아님. 여기에 더해 픽셀 ID(env)가 있어야 하고 내부 표식(?internal=1·sj_internal)이면 끈다.
-// 동의 배너·동의 로직은 만들지 않는다(GA4 Consent Mode 는 회장 미결정). ID 는 공개값이나 env 로만 받는다.
+// D-065(2026-12-06): 동의 없이 기본으로 켠다. 꺼지는 경우 = 사용자가 거부(denied) / 내부 표식
+// (?internal=1·sj_internal) / 결제·초대 경로 / 개발 빌드·비운영 호스트 / 픽셀 ID(env) 없음.
+// ID 는 공개값이나 env 로만 받는다. fbevents.js 의 자동 동작 두 가지는 init 앞에서 끈다:
+//  - autoConfig=false: 버튼 클릭 때 폼 값(계좌·전화 등)을 자동으로 보내지 않는다.
+//  - disablePushState=true: 주소 이력 변경 때의 자동 PageView 를 끈다. 우리 코드의 PageView 하나만
+//    남고, 그것은 민감 경로 차단(isMetaPixelActive)을 거친다 → 초대 토큰·결제 키 주소는 가지 않는다.
 
 import { isSensitiveAnalyticsPath } from "@/lib/analytics";
 import { hasAnalyticsConsent } from "@/lib/analytics/consent";
@@ -14,11 +17,13 @@ type MetaPixelFunction = ((...args: unknown[]) => void) & {
   loaded?: boolean;
   version?: string;
   push?: unknown;
+  disablePushState?: boolean;
 };
 
 declare global {
   interface Window {
     fbq?: MetaPixelFunction;
+    _fbq?: MetaPixelFunction;
     haenaelMetaPixelId?: string;
   }
 }
@@ -58,9 +63,12 @@ export function initMetaPixel(): boolean {
     fbq.loaded = true;
     fbq.version = "2.0";
     fbq.queue = [];
+    fbq.disablePushState = true; // fbevents.js 가 로드되기 전에 둔다.
     window.fbq = fbq;
+    window._fbq = fbq;
   }
   if (window.haenaelMetaPixelId !== pixelId) {
+    window.fbq("set", "autoConfig", false, pixelId); // init 보다 먼저
     window.fbq("init", pixelId);
     window.haenaelMetaPixelId = pixelId;
   }

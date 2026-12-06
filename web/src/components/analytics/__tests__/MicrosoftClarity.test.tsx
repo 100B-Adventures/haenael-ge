@@ -19,6 +19,7 @@ beforeEach(() => {
   document.cookie = `${INTERNAL_MARKER_KEY}=; Max-Age=0; Path=/`;
   window.localStorage.setItem("haenael_analytics_e2e_intercepted_v1", "1");
   vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("NEXT_PUBLIC_CLARITY_ID", "z7rlqfvdmm");
   mockPath = "/";
   mockConsent = null;
 });
@@ -31,6 +32,10 @@ describe("MicrosoftClarity (D-065 기본 켜짐)", () => {
   it("MC-01 동의 값이 없어도(비로그인 기본) clarity 태그를 싣는다", () => {
     const { getByTestId } = render(<MicrosoftClarity />);
     expect(getByTestId("clarity").getAttribute("data-html")).toContain("z7rlqfvdmm");
+  });
+  it("MC-01b env 에 ID 가 없으면 싣지 않는다", () => {
+    vi.stubEnv("NEXT_PUBLIC_CLARITY_ID", "");
+    expect(render(<MicrosoftClarity />).queryByTestId("clarity")).toBeNull();
   });
   it("MC-02 거부·내부 표식·결제 경로면 싣지 않는다", () => {
     mockConsent = "denied";
