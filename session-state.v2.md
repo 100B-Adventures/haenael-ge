@@ -1,5 +1,11 @@
 # session-state.v2 — 해낼게 v2 지금 버전 세션 인계
 
+## 2026-12-08 20:4x KST · 계정 이동 뒤 재개(회장 "재개시키고", 요청 원장 1849행)
+- 실측: Codex 여전히 한도(codex exec 응답 "try again at Dec 10th 4:41 PM"). GlitchTip _health 502(하네스 복구 대기, ops-issues 150행). Claude 5시간 24%·주간 27%.
+- 앱 N-1·m-9-1·m-9-2: Codex 프롬프트를 haenael-ge-v2-hotfix/.codex-app11.md 로 보존(미추적, 커밋 금지). 12-10 16:45 예약으로 resume(01a24636-…) 발주 → CI → 10회차 다른 모델 리뷰.
+- 다음 웹판(2.4.7): CSP connect-src 에 www.google.com 추가 + 분석 리뷰 MINOR. 개발은 Codex 몫이라 같은 시각에 묶어 발주.
+- 회장 결정 대기: N-1 을 Claude 로 당장 고칠지(메모리 규칙상 개발=Codex, 기본은 대기), 앱 식별자 app.haenael(비가역).
+
 ## [2026-12-08 17:43 KST] compact 마크 (auto)
 - 세션 cb474ce6 · 라인 미선언 · 브랜치 session/core-20261015
 - 직전 커밋: 72b3b73 sync: claude-dev-workstation 문서 자동 커밋
@@ -20,9 +26,9 @@
 
 ## 목표 지도
 - 정본: docs/plan/prd-app-channels-v0.2.0-claude-opus-20261116-2140.md(앱), wiki/거버넌스/결정.md D-060·D-064(웹 분석·앱 결제)
-- 앱 결제: 8회차 차단 4건 Codex 수정 중 → 2.4.5 위 재이관 → CI → 9회차 다른 모델 리뷰 → 앱 식별자 회장 결정 → 콘솔·테스트 결제.
-- 웹 오류 수집: GlitchTip 서버 복구 대기 → 콘솔 오류 0·Supabase 함수 시크릿·시험 오류 1건.
-- Meta 픽셀: 코드 f38e751 완료 → OD-haenael-20261205-meta-pixel-consent 회장 결정 → 처리방침·env·배포.
+- 앱 결제: 9회차 BLOCK(N-1) → [지금] Codex 한도 리셋 12-10 16:41 대기 → N-1·m-9-1·m-9-2 수정 → CI → 10회차 다른 모델 리뷰 → 앱 식별자 회장 결정 → 콘솔·테스트 결제.
+- 웹 오류 수집: [지금] GlitchTip 서버 복구 대기(12-08 20:4x 도 502) → 콘솔 오류 0·Supabase 함수 시크릿·시험 오류 1건.
+- 분석·픽셀: 2.4.6 운영 반영 완료(D-065) → 2.4.7 CSP www.google.com → 그로스가 실제 크롬으로 GA collect·Meta 이벤트 확인.
 
 ## [2026-12-04 17:35 KST] compact 마크 (auto)
 - 세션 c028df6e · 라인 미선언 · 브랜치 session/core-20261015
