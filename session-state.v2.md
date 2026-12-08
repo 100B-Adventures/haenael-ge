@@ -1,6 +1,6 @@
 # session-state.v2 — 해낼게 v2 지금 버전 세션 인계
 
-## 2026-12-08 20:4x KST · 계정 이동 뒤 재개(회장 "재개시키고", 요청 원장 1849행)
+## 2026-12-08 20:48 KST · 계정 이동 뒤 재개(회장 "재개시키고", 요청 원장 1849행)
 - 실측: Codex 여전히 한도(codex exec 응답 "try again at Dec 10th 4:41 PM"). GlitchTip _health 502(하네스 복구 대기, ops-issues 150행). Claude 5시간 24%·주간 27%.
 - 앱 N-1·m-9-1·m-9-2: Codex 프롬프트를 haenael-ge-v2-hotfix/.codex-app11.md 로 보존(미추적, 커밋 금지). 12-10 16:45 예약으로 resume(01a24636-…) 발주 → CI → 10회차 다른 모델 리뷰.
 - 다음 웹판(2.4.7): CSP connect-src 에 www.google.com 추가 + 분석 리뷰 MINOR. 개발은 Codex 몫이라 같은 시각에 묶어 발주.
