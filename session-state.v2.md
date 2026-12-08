@@ -1,5 +1,9 @@
 # session-state.v2 — 해낼게 v2 지금 버전 세션 인계
 
+## 2026-12-09 05:35 KST · 회장 "뭐 아직도 할게 남았냐" 재확인
+- 관찰됨: Codex 한도 그대로(리셋 12-10 16:41), GlitchTip 502, 운영 health 2.4.6·46a131d·database ok.
+- 다음: 12-10 16:47 예약 02d422a5 로 N-1·m-9-1·m-9-2 + 2.4.7 CSP 발주. 회장 결정 2건(N-1 Claude 즉시 수정 여부, 앱 식별자) 대기.
+
 ## 2026-12-08 20:48 KST · 계정 이동 뒤 재개(회장 "재개시키고", 요청 원장 1849행)
 - 실측: Codex 여전히 한도(codex exec 응답 "try again at Dec 10th 4:41 PM"). GlitchTip _health 502(하네스 복구 대기, ops-issues 150행). Claude 5시간 24%·주간 27%.
 - 앱 N-1·m-9-1·m-9-2: Codex 프롬프트를 haenael-ge-v2-hotfix/.codex-app11.md 로 보존(미추적, 커밋 금지). 12-10 16:45 예약으로 resume(01a24636-…) 발주 → CI → 10회차 다른 모델 리뷰.
