@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { demoGateway, parseCreditedSupportPurchase, supportPurchaseResolutionError } from "./gateway";
+import {
+  demoGateway,
+  parseCreditedSupportPurchase,
+  supportPurchaseRecoveryDisposition,
+  supportPurchaseResolutionError,
+} from "./gateway";
+import { GatewayError } from "./domain";
 
 describe("공개 데이터 최소화 계약", () => {
   it("TC-AIT-008 친구 조회 정상 응답에는 금액과 순위 필드가 없다", async () => {
@@ -32,7 +38,17 @@ describe("공개 데이터 최소화 계약", () => {
     })).toBeNull();
     expect(supportPurchaseResolutionError({ data: { status: "REFUND_PENDING" } })).toMatchObject({
       code: "purchase_refund_pending",
-      message: "결제는 확인했지만 응원을 넣지 못했어요. 해낼게가 확인한 뒤 환불해 드릴게요.",
+      message: "결제는 확인했지만 응원을 넣지 못했어요. 토스 앱에서 환불을 요청해 주세요. 해낼게가 확인한 뒤 승인할게요.",
     });
+  });
+
+  it("TC-TOSS-04-5 환불 완료 주문은 로컬 대기열에서 지우고 다음 주문 복구를 계속한다", () => {
+    expect(supportPurchaseRecoveryDisposition(
+      new GatewayError("purchase_refunded", "환불을 마쳤어요."),
+    )).toBe("remove");
+    expect(supportPurchaseRecoveryDisposition(
+      new GatewayError("purchase_refund_pending", "환불 요청을 기다려요."),
+    )).toBe("keep");
+    expect(supportPurchaseRecoveryDisposition(new Error("network"))).toBe("throw");
   });
 });

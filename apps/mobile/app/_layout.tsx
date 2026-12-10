@@ -7,9 +7,14 @@ import { UpdateGate } from "@/components/UpdateGate";
 import { colors } from "@/lib/tokens";
 import { startNativePurchaseRecovery } from "@/lib/native-iap";
 import { useEffect } from "react";
+import { useApp } from "@/providers/AppProvider";
 
 function PurchaseRecoveryGate() {
-  useEffect(() => startNativePurchaseRecovery(), []);
+  const { showPurchaseNotice } = useApp();
+  useEffect(
+    () => startNativePurchaseRecovery(showPurchaseNotice),
+    [showPurchaseNotice],
+  );
   return null;
 }
 

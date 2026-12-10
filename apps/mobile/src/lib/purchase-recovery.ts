@@ -1,3 +1,8 @@
+import {
+  purchaseMatchesIntent,
+  type StorePurchaseResolution,
+} from "./store-purchase-result";
+
 export type PurchaseQueueStorage = {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
@@ -31,6 +36,7 @@ export type PendingAlternativePurchase = {
 
 type RecoverablePurchase = {
   productId: string;
+  appAccountToken?: string | null;
   purchaseToken?: string | null;
   id: string;
   transactionId?: string | null;
@@ -183,7 +189,11 @@ export async function recoverPendingPurchases(args: {
     message: string;
     anonymous: boolean;
     requestKey: string;
-  }): Promise<unknown>;
+  }): Promise<StorePurchaseResolution>;
+  notifyResolution(
+    resolution: Exclude<StorePurchaseResolution, { status: "CREDITED" }>,
+    provider: "APPLE" | "GOOGLE_PLAY",
+  ): Promise<void>;
   finishIosTransaction(purchase: RecoverablePurchase): Promise<void>;
 }): Promise<{ recovered: number; pending: number }> {
   const queue = await readQueue(args.storage);
@@ -191,7 +201,12 @@ export async function recoverPendingPurchases(args: {
   let recovered = 0;
   for (const pending of queue) {
     const purchase = args.availablePurchases.find(
-      (candidate) => candidate.productId === pending.productId &&
+      (candidate) => purchaseMatchesIntent(
+        candidate,
+        pending.productId,
+        pending.provider,
+        pending.accountBinding,
+      ) &&
         (!pending.receipt || candidate.purchaseToken === pending.receipt),
     );
     const receipt = pending.receipt ?? purchase?.purchaseToken ?? undefined;
@@ -202,7 +217,7 @@ export async function recoverPendingPurchases(args: {
       continue;
     }
     try {
-      await args.verify({
+      const resolution = await args.verify({
         provider: pending.provider,
         intentId: pending.intentId,
         productId: pending.productId,
@@ -213,6 +228,9 @@ export async function recoverPendingPurchases(args: {
         anonymous: pending.anonymous,
         requestKey: pending.requestKey,
       });
+      if (resolution.status !== "CREDITED") {
+        await args.notifyResolution(resolution, pending.provider);
+      }
       if (pending.provider === "APPLE" && purchase) {
         await args.finishIosTransaction(purchase);
       }

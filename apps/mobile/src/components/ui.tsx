@@ -1,17 +1,26 @@
 import { Link, usePathname } from "expo-router";
-import type { PropsWithChildren } from "react";
+import { useEffect, type PropsWithChildren } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, radius, space, typeScale } from "../lib/tokens";
 import { useApp } from "../providers/AppProvider";
 
 export function Screen({ children, scroll = true }: PropsWithChildren<{ scroll?: boolean }>) {
-  const { online, demoMode } = useApp();
+  const {
+    online,
+    demoMode,
+    purchaseNotice,
+    acknowledgePurchaseNotice,
+  } = useApp();
+  useEffect(() => {
+    if (purchaseNotice) acknowledgePurchaseNotice();
+  }, [acknowledgePurchaseNotice, purchaseNotice]);
   const body = <View style={styles.content}>{children}</View>;
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       {!online && <Banner tone="warning">오프라인이에요. 연결되면 자동으로 다시 이어갈게요.</Banner>}
       {demoMode && <Banner>데모 자료를 보고 있어요. 쓰기 기능은 안전하게 잠겨 있어요.</Banner>}
+      {purchaseNotice && <Banner tone="warning">{purchaseNotice}</Banner>}
       {scroll ? <ScrollView contentContainerStyle={styles.scroll}>{body}</ScrollView> : body}
     </SafeAreaView>
   );

@@ -3,7 +3,16 @@ import * as SecureStore from "expo-secure-store";
 import NetInfo from "@react-native-community/netinfo";
 import * as Application from "expo-application";
 import type { Session } from "@supabase/supabase-js";
-import { createContext, useContext, useEffect, useMemo, useState, type PropsWithChildren } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PropsWithChildren,
+} from "react";
 import { appConfig } from "../lib/config";
 import { supabase } from "../lib/supabase";
 import { discardAccountDeletionIfSessionChanged } from "../lib/account-delete-recovery";
@@ -16,6 +25,9 @@ type AppState = {
   demoMode: boolean;
   introSeen: boolean;
   update: UpdateDecision;
+  purchaseNotice: string | null;
+  showPurchaseNotice: (message: string) => Promise<void>;
+  acknowledgePurchaseNotice: () => void;
   markIntroSeen: () => Promise<void>;
 };
 
@@ -27,6 +39,20 @@ export function AppProvider({ children }: PropsWithChildren) {
   const [online, setOnline] = useState(true);
   const [introSeen, setIntroSeen] = useState(false);
   const [update, setUpdate] = useState<UpdateDecision>({ required: false });
+  const [purchaseNotice, setPurchaseNotice] = useState<string | null>(null);
+  const purchaseNoticeResolver = useRef<(() => void) | null>(null);
+
+  const showPurchaseNotice = useCallback((message: string) => new Promise<void>((resolve) => {
+    purchaseNoticeResolver.current = resolve;
+    setPurchaseNotice(message);
+  }), []);
+
+  const acknowledgePurchaseNotice = useCallback(() => {
+    const resolve = purchaseNoticeResolver.current;
+    purchaseNoticeResolver.current = null;
+    setPurchaseNotice(null);
+    resolve?.();
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -86,12 +112,15 @@ export function AppProvider({ children }: PropsWithChildren) {
       demoMode: appConfig.demoMode,
       introSeen,
       update,
+      purchaseNotice,
+      showPurchaseNotice,
+      acknowledgePurchaseNotice,
       markIntroSeen: async () => {
         await AsyncStorage.setItem("haenael.intro-seen", "true");
         setIntroSeen(true);
       }
     }),
-    [introSeen, loading, online, session, update]
+    [acknowledgePurchaseNotice, introSeen, loading, online, purchaseNotice, session, showPurchaseNotice, update]
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

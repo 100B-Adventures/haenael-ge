@@ -121,13 +121,22 @@ export function supportPurchaseResolutionError(payload: unknown): GatewayError |
   if (status === "REFUND_PENDING") {
     return new GatewayError(
       "purchase_refund_pending",
-      "결제는 확인했지만 응원을 넣지 못했어요. 해낼게가 확인한 뒤 환불해 드릴게요.",
+      "결제는 확인했지만 응원을 넣지 못했어요. 토스 앱에서 환불을 요청해 주세요. 해낼게가 확인한 뒤 승인할게요.",
     );
   }
   if (status === "REFUNDED") {
     return new GatewayError("purchase_refunded", "환불을 마쳤어요. 결제 수단에서 환불 내역을 확인해 주세요.");
   }
   return null;
+}
+
+export function supportPurchaseRecoveryDisposition(
+  error: unknown,
+): "keep" | "remove" | "throw" {
+  if (!(error instanceof GatewayError)) return "throw";
+  if (error.code === "purchase_refund_pending") return "keep";
+  if (error.code === "purchase_refunded") return "remove";
+  return "throw";
 }
 
 export const demoGateway: AppGateway = {
@@ -343,7 +352,12 @@ class SupabaseGateway implements AppGateway {
       try {
         verified = await this.verifyStorePurchase(boundIntent, order.orderId, token);
       } catch (error) {
-        if (error instanceof GatewayError && error.code === "purchase_refund_pending") continue;
+        const disposition = supportPurchaseRecoveryDisposition(error);
+        if (disposition === "keep") continue;
+        if (disposition === "remove") {
+          removePendingSupportIntent(boundIntent.intentId);
+          continue;
+        }
         throw error;
       }
       if (!verified) continue;

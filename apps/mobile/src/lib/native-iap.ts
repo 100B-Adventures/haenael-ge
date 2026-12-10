@@ -32,6 +32,7 @@ import {
 import {
   purchaseMatchesIntent,
   requireCreditedStorePurchase,
+  storePurchaseResolutionError,
 } from "./store-purchase-result";
 import {
   clientFinishesStoreTransaction,
@@ -57,7 +58,7 @@ function waitForPurchase(
   start: () => Promise<unknown>,
 ) {
   return new Promise<PurchaseChoice>((resolve, reject) => {
-    const timer = setTimeout(() => done(() => reject(new AppError("store_timeout", "스토어 응답이 늦어지고 있어요. 구매 내역에서 다시 확인해 주세요.", true))), 90_000);
+    const timer = setTimeout(() => done(() => reject(new AppError("store_timeout", "스토어 응답이 늦어지고 있어요. 앱을 다시 열면 자동으로 확인해요.", true))), 90_000);
     const updated = purchaseUpdatedListener((purchase) => {
       if (purchaseMatchesIntent(purchase, productId, provider, accountBinding)) {
         done(() => resolve({ kind: "store", purchase }));
@@ -194,7 +195,9 @@ export async function completeNativePurchase(args: {
   }
 }
 
-export function startNativePurchaseRecovery(): () => void {
+export function startNativePurchaseRecovery(
+  notifyUser: (message: string) => Promise<void>,
+): () => void {
   if (Platform.OS !== "ios" && Platform.OS !== "android") return () => undefined;
   let stopped = false;
   let listener: { remove(): void } | undefined;
@@ -204,6 +207,10 @@ export function startNativePurchaseRecovery(): () => void {
       storage: purchaseQueueStorage,
       availablePurchases: purchases,
       verify: verifyStorePurchase,
+      notifyResolution: async (resolution, provider) => {
+        const resolutionError = storePurchaseResolutionError(resolution, provider);
+        if (resolutionError) await notifyUser(resolutionError.message);
+      },
       finishIosTransaction: async (purchase) => {
         await finishTransaction({ purchase: purchase as Purchase, isConsumable: true });
       },

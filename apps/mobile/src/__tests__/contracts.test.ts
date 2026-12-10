@@ -80,16 +80,25 @@ describe("모바일 앱 기능 계약", () => {
 
   it("TC-APP-02-20 Apple은 이번 구매 의도의 appAccountToken 거래만 받는다", () => {
     expect(purchaseMatchesIntent(
-      { productId: "haenael.cheer.clover.1", appAccountToken: "old-intent" },
+      { productId: "haenael.cheer.clover.1", appAccountToken: "550E8400-E29B-41D4-A716-446655440001" },
       "haenael.cheer.clover.1",
       "APPLE",
-      "new-intent",
+      "550e8400-e29b-41d4-a716-446655440000",
     )).toBe(false);
     expect(purchaseMatchesIntent(
-      { productId: "haenael.cheer.clover.1", appAccountToken: "new-intent" },
+      { productId: "haenael.cheer.clover.1", appAccountToken: "550E8400-E29B-41D4-A716-446655440000" },
       "haenael.cheer.clover.1",
       "APPLE",
-      "new-intent",
+      "550e8400-e29b-41d4-a716-446655440000",
+    )).toBe(true);
+  });
+
+  it("TC-APP-02-21 설치된 openiap 2.1.0의 대문자 UUID 거래를 현재 구매 의도와 연결한다", () => {
+    expect(purchaseMatchesIntent(
+      { productId: "haenael.cheer.clover.3", appAccountToken: "E621E1F8-4B32-4C6A-9D7B-0A21C176B012" },
+      "haenael.cheer.clover.3",
+      "APPLE",
+      "e621e1f8-4b32-4c6a-9d7b-0a21c176b012",
     )).toBe(true);
   });
 

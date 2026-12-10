@@ -24,12 +24,16 @@ describe("미완료 스토어 구매 복구", () => {
       productId: "haenael.cheer.clover.3", requestKey: "request-1", goalId: 9,
       cloverAmount: 3, message: "응원", anonymous: false,
     });
-    const verify = vi.fn().mockResolvedValue({ purchase_id: 1 });
+    const verify = vi.fn().mockResolvedValue({
+      purchase_id: 1, status: "CREDITED", cheer_id: 2, clover_amount: 3,
+      available_at: "2027-01-09T00:00:00Z", is_replay: false,
+    });
     const finish = vi.fn();
     const result = await recoverPendingPurchases({
       storage,
       availablePurchases: [{ productId: "haenael.cheer.clover.3", purchaseToken: "token-1", id: "order-1" }],
       verify,
+      notifyResolution: vi.fn(),
       finishIosTransaction: finish,
     });
     expect(result).toEqual({ recovered: 1, pending: 0 });
@@ -91,7 +95,7 @@ describe("미완료 스토어 구매 복구", () => {
   it("TC-APP-02-18 Apple 환불 대기 기록 뒤 거래를 finish하고 복구 큐에서 지운다", async () => {
     const storage = memoryStorage();
     await enqueuePendingPurchase(storage, {
-      provider: "APPLE", intentId: "intent-refund-1", accountBinding: "account-refund-1",
+      provider: "APPLE", intentId: "intent-refund-1", accountBinding: "e621e1f8-4b32-4c6a-9d7b-0a21c176b012",
       productId: "haenael.cheer.clover.1", requestKey: "request-refund-1", goalId: 19,
       cloverAmount: 1, message: "응원", anonymous: false,
       receipt: "receipt-refund-1", providerTransactionId: "transaction-refund-1",
@@ -106,14 +110,16 @@ describe("미완료 스토어 구매 복구", () => {
       storage,
       availablePurchases: [{
         productId: "haenael.cheer.clover.1",
+        appAccountToken: "E621E1F8-4B32-4C6A-9D7B-0A21C176B012",
         purchaseToken: "receipt-refund-1",
         id: "transaction-refund-1",
         transactionId: "transaction-refund-1",
       }],
       verify,
+      notifyResolution: vi.fn().mockImplementation(async () => { events.push("user-notified"); }),
       finishIosTransaction: finish,
     });
     expect(result).toEqual({ recovered: 1, pending: 0 });
-    expect(events).toEqual(["server-recorded", "store-finished"]);
+    expect(events).toEqual(["server-recorded", "user-notified", "store-finished"]);
   });
 });
