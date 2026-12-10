@@ -1,5 +1,13 @@
 # QA Tracker — haenael-ge
 
+## 2026-12-10 앱 채널 결제 정확성 11회차 보정 (builder 시험 PASS, 독립 QA 대기)
+
+- **✅ `TC-APP-01-4` 공급자 판정**: HTTP 404·503, Apple 온라인 인증서 확인 통신 오류, Google·Toss 결제 대기는 재검증 대상으로 남는다. 공급자 서명 또는 본문이 명시한 실패와 거래 귀속 불일치만 확정 거절한다. Deno 표적 시험 38/38 PASS.
+- **✅ `TC-APP-01-5` 적립 또는 환불 종결**: 취소 의도 정상 결제는 적립 1건, 마감 목표 Google 결제는 자동 환불 처리 기록 1건, 탈퇴 완료 뒤 Toss 결제는 수동 환불 처리 대기 1건, 공급자 환불 증명은 완료 기록 1건이다. 신규 pgTAP 18/18 PASS.
+- **✅ `TC-APP-09-2·15` 탈퇴 경계**: 웰컴 몫을 먼저 회수하고 실제 수익 잔액은 Q7대로 탈퇴를 막는다. 결제자 본인의 미확인 작업도 intent 만료 24시간 뒤 해제되며 늦은 정상 거래는 다시 처리된다.
+- **✅ 권한·웹훅 회귀**: `confirm_cheer_payment`는 anon·authenticated 불가, service_role 한시 허용이다. 공통 적립 pgTAP 18/18, 알림 폴백 8/8, 웹훅 Vitest 11/11, 보안 TypeScript PASS.
+- **⚠️ 미검증**: 초기화 DB 전체 회귀, 실제 공급자 sandbox 거래와 Google 환불, Apple·Apps in Toss 운영자 환불 처리, 독립 QA, push·배포·운영 DB 반영은 수행하지 않았다. 앱 production gate는 D-064대로 꺼져 있다.
+
 ## 2026-11-27 2.4.5 공개 목표 응원 문구·GlitchTip (🔧 builder 보정 · 독립 QA 대기)
 
 - **🔧 `QA-TC-245-CHEERWORD-01`**: 로컬 응원 문구 4개 화면을 일반·줄임 동작으로 측정했다. 390×664 최하단 447.5px < 고정 액션 482px, 360×640 447.5px < 458px, `scrollY=0`, 4/4 PASS. 운영 2.4.5 배포 후 동일 slug 재확인은 독립 QA 항목이다.
