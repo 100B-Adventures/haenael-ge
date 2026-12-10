@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(15);
+SELECT plan(16);
 
 INSERT INTO auth.users(id,email) VALUES
   ('00000000-0000-0000-0000-000000000251','round10-supporter@test.local'),
@@ -60,6 +60,9 @@ SELECT is(public.request_account_deletion('00000000-0000-0000-0000-000000000252'
 SELECT is((SELECT status FROM public.purchase_credit_operation
   WHERE operation_key='APPLE:10000000-0000-0000-0000-000000000021'),
   'CANCELED', 'TC-APP-09-18 기한 지난 미확인 작업을 종결한다');
+SELECT is(public.mark_account_deletion_external_revoked(
+  '00000000-0000-0000-0000-000000000252'),
+  'EXTERNAL_REVOKED', 'TC-APP-09-18 공급자 미확인 상태면 탈퇴 외부 해제 단계까지 진행한다');
 
 SELECT is((SELECT operation_status FROM public.credit_purchase(
   'PROVIDER_VERIFIED','APPLE','10000000-0000-0000-0000-000000000021',

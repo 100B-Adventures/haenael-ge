@@ -365,7 +365,7 @@ BEGIN
       AND NOT (
         p_action = 'PROVIDER_VERIFIED'
         AND p_channel IN ('APPLE', 'GOOGLE_PLAY', 'TOSS_IAP')
-        AND deletion_job.status = 'REQUESTED'
+        AND deletion_job.status IN ('REQUESTED', 'EXTERNAL_REVOKED')
       )
   ) THEN
     RAISE EXCEPTION 'account_deletion_in_progress' USING ERRCODE = '55000';
@@ -387,7 +387,9 @@ BEGIN
     SET status = 'BLOCKED_PENDING_PAYMENT',
         blocked_reason = 'account_settlement_pending', updated_at = now()
     WHERE account_deletion_job.member_id IN (v_recipient, v_supporter)
-      AND status IN ('REQUESTED', 'BLOCKED_PENDING_PAYMENT');
+      AND status IN (
+        'REQUESTED', 'BLOCKED_PENDING_PAYMENT', 'EXTERNAL_REVOKED'
+      );
     RETURN QUERY SELECT 'RECOVERY_REQUIRED', NULL::bigint, NULL::bigint,
       v_recipient, NULL::integer, NULL::timestamptz,
       false, NULL::text, NULL::text, NULL::text;
