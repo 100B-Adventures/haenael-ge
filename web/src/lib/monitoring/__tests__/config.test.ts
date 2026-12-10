@@ -21,7 +21,7 @@ describe("GlitchTip monitoring contract", () => {
     expect(options).toMatchObject({
       enabled: true,
       environment: "production",
-      release: "haenael-ge@2.4.6",
+      release: "haenael-ge@2.4.7",
       sampleRate: 1,
       tracesSampleRate: 0,
       autoSessionTracking: false,

@@ -1,7 +1,7 @@
 import { scrubMonitoringEvent } from "./privacy";
 
 export const MONITORING_RELEASE = `haenael-ge@${
-  process.env.NEXT_PUBLIC_APP_VERSION?.trim() || "2.4.6"
+  process.env.NEXT_PUBLIC_APP_VERSION?.trim() || "2.4.7"
 }`;
 
 export function resolveMonitoringEnvironment(value?: string) {

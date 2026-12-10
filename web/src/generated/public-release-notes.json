@@ -2,6 +2,16 @@
   "source": "RELEASE.md",
   "releases": [
     {
+      "version": "2.4.7",
+      "releaseTag": "2.4.7+ga4-csp-fallback",
+      "date": "2026-12-10",
+      "title": "방문 통계 연결을 바로잡았어요",
+      "summary": "서비스 개선에 쓰는 방문 통계가 일부 환경에서 빠지지 않도록 연결을 고쳤어요. 화면과 사용 방법은 바뀌지 않아요.",
+      "notify": false,
+      "tryHref": "/privacy",
+      "feedbackHref": "/updates#feedback"
+    },
+    {
       "version": "2.4.6",
       "releaseTag": "2.4.6+analytics-default-on",
       "date": "2026-12-06",
@@ -19,16 +29,6 @@
       "summary": "친구의 응원 문구가 하단 응원 버튼에 가리지 않게 화면 배치를 다듬었어요.",
       "notify": false,
       "tryHref": "/g/ym7gh6kb",
-      "feedbackHref": "/updates#feedback"
-    },
-    {
-      "version": "2.4.4",
-      "releaseTag": "2.4.4+friend-goal-inapp",
-      "date": "2026-11-27",
-      "title": "친구의 새 목표를 앱 안에서 바로 확인할 수 있어요",
-      "summary": "친구가 새 목표를 만들면 알림 배지에 알려 드리고, 누르면 그 목표로 바로 이동해요.",
-      "notify": false,
-      "tryHref": "/friends",
       "feedbackHref": "/updates#feedback"
     },
     {

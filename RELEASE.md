@@ -1,3 +1,35 @@
+# 릴리스 후보 매니페스트: 해낼게 2.4.7
+
+```yaml
+release: 2.4.7
+release_tag: 2.4.7+ga4-csp-fallback
+date: 2026-12-10
+status: build
+line: v2
+delivery: Vercel web
+deployment_order: 1) 병합 전 CI 전체 회귀 2) Vercel 웹 배포 3) 운영 헤드리스에서 www.google.com CSP 차단 0건과 GA4 수집 요청 확인
+canonical_url: https://haenael-ge.vercel.app
+parent_release: 2.4.6 (46a131d, 운영 기준)
+reason: 운영 2.4.6 헤드리스에서 GA4 예비 수집 주소 www.google.com 요청이 connect-src에 막힘. Google Tag Platform CSP 공식 안내도 이 주소를 connect-src 대상으로 명시
+public_note:
+  title: "방문 통계 연결을 바로잡았어요"
+  summary: "서비스 개선에 쓰는 방문 통계가 일부 환경에서 빠지지 않도록 연결을 고쳤어요. 화면과 사용 방법은 바뀌지 않아요."
+  notify: false
+  try_href: /privacy
+  feedback_href: /updates#feedback
+ships:
+  web: CSP connect-src에 GA4 예비 수집 주소 https://www.google.com 추가
+  edge_functions: none
+  migrations: none
+  env: none
+privacy: D-065와 기존 분석 거부 설정 유지. 새 측정 항목 없이 기존 GA4 수집 경로만 복구
+approval: D-065 유지
+CI: 컨트롤러가 전체 회귀 실행 예정
+qa_gate:
+  approved: false
+  evidence: builder CSP·릴리스 계약 20/20 PASS, TypeScript PASS, 공개 릴리스 노트 생성물 계약 PASS. 운영 실수신은 배포 뒤 미검증
+```
+
 # 릴리스 후보 매니페스트: 해낼게 2.4.6
 
 ```yaml
