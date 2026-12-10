@@ -1,115 +1,505 @@
 {
   "version": 1,
   "sourceRoots": ["web/src", "supabase/functions"],
-  "systemVariables": ["NEXT_RUNTIME", "NODE_ENV", "VERCEL_ENV", "VERCEL_GIT_COMMIT_SHA"],
+  "systemVariables": [
+    "NEXT_RUNTIME",
+    "NODE_ENV",
+    "VERCEL_ENV",
+    "VERCEL_GIT_COMMIT_SHA"
+  ],
   "vaultSecrets": [
-    { "name": "storage_cleanup_worker_url", "feature": "storage-cleanup", "provisioner": "scripts/ops/provision-storage-cleanup-vault.sql" },
-    { "name": "edge_invoke_publishable_key", "feature": "storage-cleanup", "provisioner": "scripts/ops/provision-storage-cleanup-vault.sql" },
-    { "name": "storage_cleanup_internal_token", "feature": "storage-cleanup", "provisioner": "scripts/ops/provision-storage-cleanup-vault.sql" },
-    { "name": "store_purchase_reconcile_url", "feature": "app-channel-reconcile", "provisioner": "scripts/ops/provision-store-purchase-reconcile-vault.sql", "optional": true, "requiredWhen": "any app_channel_release_gate.production_enabled=true" },
-    { "name": "edge_invoke_publishable_key", "feature": "app-channel-reconcile", "provisioner": "scripts/ops/provision-store-purchase-reconcile-vault.sql", "optional": true, "requiredWhen": "any app_channel_release_gate.production_enabled=true" },
-    { "name": "store_purchase_reconcile_internal_token", "feature": "app-channel-reconcile", "provisioner": "scripts/ops/provision-store-purchase-reconcile-vault.sql", "optional": true, "requiredWhen": "any app_channel_release_gate.production_enabled=true" },
-    { "name": "google_external_report_url", "feature": "app-channel-google-alternative-report", "provisioner": "scripts/ops/provision-google-external-report-vault.sql", "optional": true, "requiredWhen": "app_channel_release_gate.GOOGLE_ALTERNATIVE.production_enabled=true" },
-    { "name": "edge_invoke_publishable_key", "feature": "app-channel-google-alternative-report", "provisioner": "scripts/ops/provision-google-external-report-vault.sql", "optional": true, "requiredWhen": "app_channel_release_gate.GOOGLE_ALTERNATIVE.production_enabled=true" },
-    { "name": "google_external_report_internal_token", "feature": "app-channel-google-alternative-report", "provisioner": "scripts/ops/provision-google-external-report-vault.sql", "optional": true, "requiredWhen": "app_channel_release_gate.GOOGLE_ALTERNATIVE.production_enabled=true" }
+    {
+      "name": "storage_cleanup_worker_url",
+      "feature": "storage-cleanup",
+      "provisioner": "scripts/ops/provision-storage-cleanup-vault.sql"
+    },
+    {
+      "name": "edge_invoke_publishable_key",
+      "feature": "storage-cleanup",
+      "provisioner": "scripts/ops/provision-storage-cleanup-vault.sql"
+    },
+    {
+      "name": "storage_cleanup_internal_token",
+      "feature": "storage-cleanup",
+      "provisioner": "scripts/ops/provision-storage-cleanup-vault.sql"
+    },
+    {
+      "name": "store_purchase_reconcile_url",
+      "feature": "app-channel-reconcile",
+      "provisioner": "scripts/ops/provision-store-purchase-reconcile-vault.sql"
+    },
+    {
+      "name": "edge_invoke_publishable_key",
+      "feature": "app-channel-reconcile",
+      "provisioner": "scripts/ops/provision-store-purchase-reconcile-vault.sql"
+    },
+    {
+      "name": "store_purchase_reconcile_internal_token",
+      "feature": "app-channel-reconcile",
+      "provisioner": "scripts/ops/provision-store-purchase-reconcile-vault.sql"
+    },
+    {
+      "name": "google_external_report_url",
+      "feature": "app-channel-google-alternative-report",
+      "provisioner": "scripts/ops/provision-google-external-report-vault.sql"
+    },
+    {
+      "name": "edge_invoke_publishable_key",
+      "feature": "app-channel-google-alternative-report",
+      "provisioner": "scripts/ops/provision-google-external-report-vault.sql"
+    },
+    {
+      "name": "google_external_report_internal_token",
+      "feature": "app-channel-google-alternative-report",
+      "provisioner": "scripts/ops/provision-google-external-report-vault.sql"
+    }
   ],
   "variables": {
-    "NEXT_PUBLIC_SUPABASE_URL": { "targets": ["vercel-production"], "features": ["core"] },
-    "NEXT_PUBLIC_SUPABASE_ANON_KEY": { "targets": ["vercel-production"], "features": ["core"] },
-    "NEXT_PUBLIC_APP_URL": { "targets": ["vercel-production"], "features": ["core"] },
-    "NEXT_PUBLIC_APP_VERSION": { "targets": ["vercel-production"], "features": ["optional-metadata"], "optional": true },
-    "NEXT_PUBLIC_APP_DEPLOY": { "targets": ["vercel-production"], "features": ["optional-metadata"], "optional": true },
-    "DEPLOY_SOURCE_SHA": { "targets": ["vercel-production"], "features": ["optional-metadata"], "optional": true },
-    "GLITCHTIP_DSN": { "targets": ["vercel-production", "supabase-production"], "features": ["error-tracking"] },
-    "GLITCHTIP_ENVIRONMENT": { "targets": ["supabase-production"], "features": ["error-tracking"] },
-    "NEXT_PUBLIC_GLITCHTIP_DSN": { "targets": ["vercel-production"], "features": ["error-tracking"] },
-    "NEXT_PUBLIC_GLITCHTIP_ENVIRONMENT": { "targets": [], "features": ["optional-metadata"], "optional": true },
-    "SUPABASE_SERVICE_ROLE_KEY": { "targets": ["vercel-production", "supabase-production"], "features": ["cashout", "core"] },
-    "SERVICE_ROLE_KEY": { "targets": [], "features": ["local-supabase-cli"], "optional": true },
-    "CASHOUT_ENABLED": { "targets": ["vercel-production", "supabase-production"], "features": ["cashout"] },
-    "CASHOUT_ALLOWED_MEMBER_IDS": { "targets": ["vercel-production", "supabase-production"], "features": ["cashout"], "optional": true, "requiredWhen": "CASHOUT_ENABLED=true" },
-    "CASHOUT_ACCOUNT_ENCRYPTION_KEYS": { "targets": ["vercel-production", "supabase-production"], "features": ["cashout"] },
-    "CASHOUT_ACCOUNT_ENCRYPTION_KEY": { "targets": ["vercel-production"], "features": ["cashout-legacy"], "optional": true },
-    "CASHOUT_ACCOUNT_ACTIVE_KEY_VERSION": { "targets": ["vercel-production", "supabase-production"], "features": ["cashout"] },
-    "CASHOUT_ACCOUNT_FINGERPRINT_KEY": { "targets": ["vercel-production", "supabase-production"], "features": ["cashout"] },
-    "MOBILE_CASHOUT_ENABLED": { "targets": ["supabase-production"], "features": ["app-channel-mobile-cashout"], "optional": true },
-    "MOBILE_CASHOUT_APPROVAL_REFERENCE": { "targets": ["supabase-production"], "features": ["app-channel-mobile-cashout"], "optional": true, "requiredWhen": "MOBILE_CASHOUT_ENABLED=true" },
-    "MOBILE_GIFT_EXCHANGE_ENABLED": { "targets": ["supabase-production"], "features": ["app-channel-mobile-cashout"], "optional": true },
-    "CASHOUT_STAGING_TEST_ENABLED": { "targets": [], "features": ["cashout-staging-test"], "optional": true },
-    "CASHOUT_STAGING_TEST_ALLOWED_MEMBER_IDS": { "targets": [], "features": ["cashout-staging-test"], "optional": true },
-    "CASHOUT_STAGING_TEST_ACCOUNT_ENCRYPTION_KEY": { "targets": [], "features": ["cashout-staging-test"], "optional": true },
-    "CASHOUT_STAGING_TEST_ACCOUNT_FINGERPRINT_KEY": { "targets": [], "features": ["cashout-staging-test"], "optional": true },
-    "NOTIFY_INTERNAL_TOKEN": { "targets": ["vercel-production", "supabase-production"], "features": ["cashout-notifications", "notify"] },
-    "NEXT_PUBLIC_KAKAO_REST_API_KEY": { "targets": ["vercel-production"], "features": ["kakao-auth"] },
-    "NEXT_PUBLIC_GA_MEASUREMENT_ID": { "targets": ["vercel-production"], "features": ["analytics"] },
-    "NEXT_PUBLIC_PAYMENTS_ENABLED": { "targets": ["vercel-production"], "features": ["payments"] },
-    "NEXT_PUBLIC_TOSS_CLIENT_KEY": { "targets": ["vercel-production"], "features": ["payments"] },
-    "NEXT_PUBLIC_TOSS_SANDBOX_RESULT": { "targets": [], "features": ["payments-sandbox"], "optional": true },
-    "NEXT_PUBLIC_KAKAO_JS_KEY": { "targets": ["vercel-production"], "features": ["kakao-share"] },
-    "SLACK_FEEDBACK_WEBHOOK_URL": { "targets": ["vercel-production"], "features": ["feedback"] },
+    "NEXT_PUBLIC_SUPABASE_URL": {
+      "targets": ["vercel-production"],
+      "features": ["core"]
+    },
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY": {
+      "targets": ["vercel-production"],
+      "features": ["core"]
+    },
+    "NEXT_PUBLIC_APP_URL": {
+      "targets": ["vercel-production"],
+      "features": ["core"]
+    },
+    "NEXT_PUBLIC_APP_VERSION": {
+      "targets": ["vercel-production"],
+      "features": ["optional-metadata"],
+      "optional": true
+    },
+    "NEXT_PUBLIC_APP_DEPLOY": {
+      "targets": ["vercel-production"],
+      "features": ["optional-metadata"],
+      "optional": true
+    },
+    "DEPLOY_SOURCE_SHA": {
+      "targets": ["vercel-production"],
+      "features": ["optional-metadata"],
+      "optional": true
+    },
+    "GLITCHTIP_DSN": {
+      "targets": ["vercel-production", "supabase-production"],
+      "features": ["error-tracking"]
+    },
+    "GLITCHTIP_ENVIRONMENT": {
+      "targets": ["supabase-production"],
+      "features": ["error-tracking"]
+    },
+    "GLITCHTIP_RELEASE": {
+      "targets": ["supabase-production"],
+      "features": ["optional-metadata"],
+      "optional": true
+    },
+    "NEXT_PUBLIC_GLITCHTIP_DSN": {
+      "targets": ["vercel-production"],
+      "features": ["error-tracking"]
+    },
+    "NEXT_PUBLIC_GLITCHTIP_ENVIRONMENT": {
+      "targets": [],
+      "features": ["optional-metadata"],
+      "optional": true
+    },
+    "SUPABASE_SERVICE_ROLE_KEY": {
+      "targets": ["vercel-production", "supabase-production"],
+      "features": ["cashout", "core"]
+    },
+    "SERVICE_ROLE_KEY": {
+      "targets": [],
+      "features": ["local-supabase-cli"],
+      "optional": true
+    },
+    "CASHOUT_ENABLED": {
+      "targets": ["vercel-production", "supabase-production"],
+      "features": ["cashout"]
+    },
+    "CASHOUT_ALLOWED_MEMBER_IDS": {
+      "targets": ["vercel-production", "supabase-production"],
+      "features": ["cashout"],
+      "optional": true,
+      "requiredWhen": "CASHOUT_ENABLED=true"
+    },
+    "CASHOUT_ACCOUNT_ENCRYPTION_KEYS": {
+      "targets": ["vercel-production", "supabase-production"],
+      "features": ["cashout"]
+    },
+    "CASHOUT_ACCOUNT_ENCRYPTION_KEY": {
+      "targets": ["vercel-production"],
+      "features": ["cashout-legacy"],
+      "optional": true
+    },
+    "CASHOUT_ACCOUNT_ACTIVE_KEY_VERSION": {
+      "targets": ["vercel-production", "supabase-production"],
+      "features": ["cashout"]
+    },
+    "CASHOUT_ACCOUNT_FINGERPRINT_KEY": {
+      "targets": ["vercel-production", "supabase-production"],
+      "features": ["cashout"]
+    },
+    "MOBILE_CASHOUT_ENABLED": {
+      "targets": ["supabase-production"],
+      "features": ["app-channel-mobile-cashout"],
+      "optional": true
+    },
+    "MOBILE_CASHOUT_APPROVAL_REFERENCE": {
+      "targets": ["supabase-production"],
+      "features": ["app-channel-mobile-cashout"],
+      "optional": true,
+      "requiredWhen": "MOBILE_CASHOUT_ENABLED=true"
+    },
+    "MOBILE_GIFT_EXCHANGE_ENABLED": {
+      "targets": ["supabase-production"],
+      "features": ["app-channel-mobile-cashout"],
+      "optional": true
+    },
+    "CASHOUT_STAGING_TEST_ENABLED": {
+      "targets": [],
+      "features": ["cashout-staging-test"],
+      "optional": true
+    },
+    "CASHOUT_STAGING_TEST_ALLOWED_MEMBER_IDS": {
+      "targets": [],
+      "features": ["cashout-staging-test"],
+      "optional": true
+    },
+    "CASHOUT_STAGING_TEST_ACCOUNT_ENCRYPTION_KEY": {
+      "targets": [],
+      "features": ["cashout-staging-test"],
+      "optional": true
+    },
+    "CASHOUT_STAGING_TEST_ACCOUNT_FINGERPRINT_KEY": {
+      "targets": [],
+      "features": ["cashout-staging-test"],
+      "optional": true
+    },
+    "NOTIFY_INTERNAL_TOKEN": {
+      "targets": ["vercel-production", "supabase-production"],
+      "features": ["cashout-notifications", "notify"]
+    },
+    "NEXT_PUBLIC_KAKAO_REST_API_KEY": {
+      "targets": ["vercel-production"],
+      "features": ["kakao-auth"]
+    },
+    "NEXT_PUBLIC_GA_MEASUREMENT_ID": {
+      "targets": ["vercel-production"],
+      "features": ["analytics"]
+    },
+    "NEXT_PUBLIC_PAYMENTS_ENABLED": {
+      "targets": ["vercel-production"],
+      "features": ["payments"]
+    },
+    "NEXT_PUBLIC_TOSS_CLIENT_KEY": {
+      "targets": ["vercel-production"],
+      "features": ["payments"]
+    },
+    "NEXT_PUBLIC_TOSS_SANDBOX_RESULT": {
+      "targets": [],
+      "features": ["payments-sandbox"],
+      "optional": true
+    },
+    "NEXT_PUBLIC_KAKAO_JS_KEY": {
+      "targets": ["vercel-production"],
+      "features": ["kakao-share"]
+    },
+    "SLACK_FEEDBACK_WEBHOOK_URL": {
+      "targets": ["vercel-production"],
+      "features": ["feedback"]
+    },
 
-    "SUPABASE_URL": { "targets": ["supabase-production"], "features": ["core"] },
-    "SUPABASE_ANON_KEY": { "targets": ["supabase-production"], "features": ["wordmap"] },
-    "COVER_PUBLIC_BASE_URL": { "targets": ["supabase-production"], "features": ["core"] },
-    "PROFILE_PUBLIC_BASE_URL": { "targets": ["supabase-production"], "features": ["core", "profile"] },
-    "STORAGE_CLEANUP_INTERNAL_TOKEN": { "targets": ["supabase-production"], "features": ["storage-cleanup"] },
-    "PAYMENTS_ENABLED": { "targets": ["supabase-production"], "features": ["payments"] },
-    "TOSS_SECRET_KEY": { "targets": ["supabase-production"], "features": ["payments"] },
-    "TOSS_ALTERNATIVE_MID": { "targets": ["supabase-production"], "features": ["app-channel-google-alternative"], "optional": true, "requiredWhen": "app_channel_release_gate.GOOGLE_ALTERNATIVE.production_enabled=true" },
-    "GOOGLE_ALTERNATIVE_TOKEN_ENCRYPTION_KEY": { "targets": ["supabase-production"], "features": ["app-channel-google-alternative"], "optional": true, "requiredWhen": "app_channel_release_gate.GOOGLE_ALTERNATIVE.production_enabled=true" },
-    "PUSH_TOKEN_ENCRYPTION_KEY": { "targets": ["supabase-production"], "features": ["app-channel-push"], "optional": true, "requiredWhen": "any app_channel_release_gate.production_enabled=true" },
-    "TOSS_WEBHOOK_TOKEN": { "targets": ["supabase-production"], "features": ["payments"] },
-    "APPLE_APP_ID": { "targets": ["supabase-production"], "features": ["app-channel-apple"], "optional": true, "requiredWhen": "app_channel_release_gate.APPLE.production_enabled=true" },
-    "APPLE_BUNDLE_ID": { "targets": ["supabase-production"], "features": ["app-channel-apple"], "optional": true, "requiredWhen": "app_channel_release_gate.APPLE.production_enabled=true" },
-    "APPLE_IAP_ENVIRONMENT": { "targets": ["supabase-production"], "features": ["app-channel-apple"], "optional": true, "requiredWhen": "app_channel_release_gate.APPLE.production_enabled=true" },
-    "APPLE_IAP_ISSUER_ID": { "targets": ["supabase-production"], "features": ["app-channel-apple"], "optional": true, "requiredWhen": "app_channel_release_gate.APPLE.production_enabled=true" },
-    "APPLE_IAP_KEY_ID": { "targets": ["supabase-production"], "features": ["app-channel-apple"], "optional": true, "requiredWhen": "app_channel_release_gate.APPLE.production_enabled=true" },
-    "APPLE_IAP_PRIVATE_KEY": { "targets": ["supabase-production"], "features": ["app-channel-apple"], "optional": true, "requiredWhen": "app_channel_release_gate.APPLE.production_enabled=true" },
-    "APPLE_ROOT_CA_BASE64": { "targets": ["supabase-production"], "features": ["app-channel-apple"], "optional": true, "requiredWhen": "app_channel_release_gate.APPLE.production_enabled=true" },
-    "APPLE_REVOCATION_TOKEN_ENCRYPTION_KEY": { "targets": ["supabase-production"], "features": ["app-channel-apple"], "optional": true, "requiredWhen": "app_channel_release_gate.APPLE.production_enabled=true" },
-    "APPLE_REVOKE_CLIENT_ID": { "targets": ["supabase-production"], "features": ["app-channel-apple"], "optional": true, "requiredWhen": "app_channel_release_gate.APPLE.production_enabled=true" },
-    "APPLE_REVOKE_CLIENT_SECRET": { "targets": ["supabase-production"], "features": ["app-channel-apple"], "optional": true, "requiredWhen": "app_channel_release_gate.APPLE.production_enabled=true" },
-    "APPLE_REFUND_WEBHOOK_SECRET": { "targets": ["supabase-production"], "features": ["app-channel-reconcile"], "optional": true, "requiredWhen": "app_channel_release_gate.APPLE.production_enabled=true" },
-    "GOOGLE_PLAY_ENVIRONMENT": { "targets": ["supabase-production"], "features": ["app-channel-google"], "optional": true, "requiredWhen": "app_channel_release_gate.GOOGLE_PLAY.production_enabled=true" },
-    "GOOGLE_PLAY_PACKAGE_NAME": { "targets": ["supabase-production"], "features": ["app-channel-google"], "optional": true, "requiredWhen": "app_channel_release_gate.GOOGLE_PLAY.production_enabled=true" },
-    "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON": { "targets": ["supabase-production"], "features": ["app-channel-google"], "optional": true, "requiredWhen": "app_channel_release_gate.GOOGLE_PLAY.production_enabled=true" },
-    "GOOGLE_PUBSUB_AUDIENCE": { "targets": ["supabase-production"], "features": ["app-channel-google"], "optional": true, "requiredWhen": "app_channel_release_gate.GOOGLE_PLAY.production_enabled=true" },
-    "GOOGLE_PUBSUB_SERVICE_ACCOUNT_EMAIL": { "targets": ["supabase-production"], "features": ["app-channel-google"], "optional": true, "requiredWhen": "app_channel_release_gate.GOOGLE_PLAY.production_enabled=true" },
-    "GOOGLE_EXTERNAL_REPORT_INTERNAL_TOKEN": { "targets": ["supabase-production"], "features": ["app-channel-google-alternative-report"], "optional": true, "requiredWhen": "app_channel_release_gate.GOOGLE_ALTERNATIVE.production_enabled=true" },
-    "GOOGLE_REFUND_WEBHOOK_SECRET": { "targets": ["supabase-production"], "features": ["app-channel-reconcile"], "optional": true, "requiredWhen": "app_channel_release_gate.GOOGLE_PLAY.production_enabled=true" },
-    "GOOGLE_ALTERNATIVE_REFUND_WEBHOOK_SECRET": { "targets": ["supabase-production"], "features": ["app-channel-reconcile"], "optional": true, "requiredWhen": "app_channel_release_gate.GOOGLE_ALTERNATIVE.production_enabled=true" },
-    "STORE_PURCHASE_RECONCILE_INTERNAL_TOKEN": { "targets": ["supabase-production"], "features": ["app-channel-reconcile"], "optional": true, "requiredWhen": "any app_channel_release_gate.production_enabled=true" },
-    "TOSS_IAP_PRICE_1": { "targets": ["supabase-production"], "features": ["app-channel-toss"], "optional": true, "requiredWhen": "app_channel_release_gate.TOSS_IAP.production_enabled=true" },
-    "TOSS_IAP_PRICE_3": { "targets": ["supabase-production"], "features": ["app-channel-toss"], "optional": true, "requiredWhen": "app_channel_release_gate.TOSS_IAP.production_enabled=true" },
-    "TOSS_IAP_PRICE_5": { "targets": ["supabase-production"], "features": ["app-channel-toss"], "optional": true, "requiredWhen": "app_channel_release_gate.TOSS_IAP.production_enabled=true" },
-    "TOSS_IAP_PRICE_10": { "targets": ["supabase-production"], "features": ["app-channel-toss"], "optional": true, "requiredWhen": "app_channel_release_gate.TOSS_IAP.production_enabled=true" },
-    "TOSS_PARTNER_MTLS_CERT": { "targets": ["supabase-production"], "features": ["app-channel-toss"], "optional": true, "requiredWhen": "app_channel_release_gate.TOSS_IAP.production_enabled=true" },
-    "TOSS_PARTNER_MTLS_KEY": { "targets": ["supabase-production"], "features": ["app-channel-toss"], "optional": true, "requiredWhen": "app_channel_release_gate.TOSS_IAP.production_enabled=true" },
-    "TOSS_IAP_REFUND_WEBHOOK_SECRET": { "targets": ["supabase-production"], "features": ["app-channel-reconcile"], "optional": true, "requiredWhen": "app_channel_release_gate.TOSS_IAP.production_enabled=true" },
-    "SLACK_WEBHOOK_URL": { "targets": ["supabase-production"], "features": ["slack"] },
-    "LEAD_RATE_LIMIT_SALT": { "targets": ["supabase-production"], "features": ["lead-capture"] },
-    "KAKAO_CLIENT_ID": { "targets": ["supabase-production"], "features": ["kakao-auth"] },
-    "KAKAO_CLIENT_SECRET": { "targets": ["supabase-production"], "features": ["kakao-auth"] },
-    "KAKAO_ALIMTALK_API_URL": { "targets": ["supabase-production"], "features": ["notify"] },
-    "KAKAO_ALIMTALK_API_KEY": { "targets": ["supabase-production"], "features": ["notify"] },
-    "KAKAO_ALIMTALK_API_SECRET": { "targets": ["supabase-production"], "features": ["notify"] },
-    "KAKAO_ALIMTALK_PFID": { "targets": ["supabase-production"], "features": ["notify"] },
-    "KAKAO_ALIMTALK_FROM": { "targets": ["supabase-production"], "features": ["notify"] },
-    "KAKAO_ALIMTALK_TEMPLATE_CHEER_RECEIVED": { "targets": ["supabase-production"], "features": ["notify"] },
-    "KAKAO_ALIMTALK_TEMPLATE_GOAL_CREATED": { "targets": ["supabase-production"], "features": ["notify"] },
-    "KAKAO_ALIMTALK_TEMPLATE_CASHOUT_REQUESTED": { "targets": ["supabase-production"], "features": ["cashout-notifications"] },
-    "KAKAO_ALIMTALK_TEMPLATE_CASHOUT_PAID": { "targets": ["supabase-production"], "features": ["cashout-notifications"] },
-    "OPS_EVENT_URL": { "targets": ["supabase-production"], "features": ["ops-events"] },
-    "OPS_EVENT_TOKEN": { "targets": ["supabase-production"], "features": ["ops-events"] }
+    "SUPABASE_URL": {
+      "targets": ["supabase-production"],
+      "features": ["core"]
+    },
+    "SUPABASE_ANON_KEY": {
+      "targets": ["supabase-production"],
+      "features": ["wordmap"]
+    },
+    "COVER_PUBLIC_BASE_URL": {
+      "targets": ["supabase-production"],
+      "features": ["core"]
+    },
+    "PROFILE_PUBLIC_BASE_URL": {
+      "targets": ["supabase-production"],
+      "features": ["core", "profile"]
+    },
+    "STORAGE_CLEANUP_INTERNAL_TOKEN": {
+      "targets": ["supabase-production"],
+      "features": ["storage-cleanup"]
+    },
+    "PAYMENTS_ENABLED": {
+      "targets": ["supabase-production"],
+      "features": ["payments"]
+    },
+    "TOSS_SECRET_KEY": {
+      "targets": ["supabase-production"],
+      "features": ["payments"]
+    },
+    "TOSS_ALTERNATIVE_MID": {
+      "targets": ["app-google-alternative"],
+      "features": ["app-channel-google-alternative-payment"]
+    },
+    "GOOGLE_ALTERNATIVE_TOKEN_ENCRYPTION_KEY": {
+      "targets": ["app-google-alternative"],
+      "features": ["app-channel-google-alternative-payment"]
+    },
+    "PUSH_TOKEN_ENCRYPTION_KEY": {
+      "targets": [
+        "app-apple",
+        "app-google",
+        "app-toss",
+        "app-google-alternative"
+      ],
+      "features": ["app-channel-push"]
+    },
+    "TOSS_WEBHOOK_TOKEN": {
+      "targets": ["supabase-production"],
+      "features": ["payments"]
+    },
+    "APPLE_APP_ID": {
+      "targets": ["app-apple"],
+      "features": ["app-channel-apple-payment"]
+    },
+    "APPLE_BUNDLE_ID": {
+      "targets": ["app-apple"],
+      "features": ["app-channel-apple-payment"]
+    },
+    "APPLE_IAP_ENVIRONMENT": {
+      "targets": ["app-apple"],
+      "features": ["app-channel-apple-payment"]
+    },
+    "APPLE_IAP_ISSUER_ID": {
+      "targets": ["app-apple"],
+      "features": ["app-channel-apple-payment"]
+    },
+    "APPLE_IAP_KEY_ID": {
+      "targets": ["app-apple"],
+      "features": ["app-channel-apple-payment"]
+    },
+    "APPLE_IAP_PRIVATE_KEY": {
+      "targets": ["app-apple"],
+      "features": ["app-channel-apple-payment"]
+    },
+    "APPLE_ROOT_CA_BASE64": {
+      "targets": ["app-apple"],
+      "features": ["app-channel-apple-payment"]
+    },
+    "APPLE_REVOCATION_TOKEN_ENCRYPTION_KEY": {
+      "targets": ["app-apple"],
+      "features": ["app-channel-apple-login"]
+    },
+    "APPLE_REVOKE_CLIENT_ID": {
+      "targets": ["app-apple"],
+      "features": ["app-channel-apple-deletion"]
+    },
+    "APPLE_REVOKE_CLIENT_SECRET": {
+      "targets": ["app-apple"],
+      "features": ["app-channel-apple-deletion"]
+    },
+    "APPLE_REFUND_WEBHOOK_SECRET": {
+      "targets": ["app-apple"],
+      "features": ["app-channel-reconcile"]
+    },
+    "GOOGLE_PLAY_ENVIRONMENT": {
+      "targets": ["app-google"],
+      "features": ["app-channel-google-payment"]
+    },
+    "GOOGLE_PLAY_PACKAGE_NAME": {
+      "targets": ["app-google"],
+      "features": ["app-channel-google-payment"]
+    },
+    "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON": {
+      "targets": ["app-google"],
+      "features": ["app-channel-google-payment"]
+    },
+    "GOOGLE_PUBSUB_AUDIENCE": {
+      "targets": ["app-google"],
+      "features": ["app-channel-google-payment"]
+    },
+    "GOOGLE_PUBSUB_SERVICE_ACCOUNT_EMAIL": {
+      "targets": ["app-google"],
+      "features": ["app-channel-google-payment"]
+    },
+    "GOOGLE_EXTERNAL_REPORT_INTERNAL_TOKEN": {
+      "targets": ["app-google-alternative"],
+      "features": ["app-channel-google-alternative-report"]
+    },
+    "GOOGLE_REFUND_WEBHOOK_SECRET": {
+      "targets": ["app-google"],
+      "features": ["app-channel-reconcile"]
+    },
+    "GOOGLE_ALTERNATIVE_REFUND_WEBHOOK_SECRET": {
+      "targets": ["app-google-alternative"],
+      "features": ["app-channel-reconcile"]
+    },
+    "STORE_PURCHASE_RECONCILE_INTERNAL_TOKEN": {
+      "targets": [
+        "app-apple",
+        "app-google",
+        "app-toss",
+        "app-google-alternative"
+      ],
+      "features": ["app-channel-reconcile"]
+    },
+    "TOSS_IAP_PRICE_1": {
+      "targets": ["app-toss"],
+      "features": ["app-channel-toss-payment"]
+    },
+    "TOSS_IAP_PRICE_3": {
+      "targets": ["app-toss"],
+      "features": ["app-channel-toss-payment"]
+    },
+    "TOSS_IAP_PRICE_5": {
+      "targets": ["app-toss"],
+      "features": ["app-channel-toss-payment"]
+    },
+    "TOSS_IAP_PRICE_10": {
+      "targets": ["app-toss"],
+      "features": ["app-channel-toss-payment"]
+    },
+    "TOSS_PARTNER_MTLS_CERT": {
+      "targets": ["app-toss"],
+      "features": ["app-channel-toss-login"]
+    },
+    "TOSS_PARTNER_MTLS_KEY": {
+      "targets": ["app-toss"],
+      "features": ["app-channel-toss-login"]
+    },
+    "TOSS_IAP_REFUND_WEBHOOK_SECRET": {
+      "targets": ["app-toss"],
+      "features": ["app-channel-reconcile"]
+    },
+    "SLACK_WEBHOOK_URL": {
+      "targets": ["supabase-production"],
+      "features": ["slack"]
+    },
+    "LEAD_RATE_LIMIT_SALT": {
+      "targets": ["supabase-production"],
+      "features": ["lead-capture"]
+    },
+    "KAKAO_CLIENT_ID": {
+      "targets": ["supabase-production"],
+      "features": ["kakao-auth"]
+    },
+    "KAKAO_CLIENT_SECRET": {
+      "targets": ["supabase-production"],
+      "features": ["kakao-auth"]
+    },
+    "KAKAO_ALIMTALK_API_URL": {
+      "targets": ["supabase-production"],
+      "features": ["notify"]
+    },
+    "KAKAO_ALIMTALK_API_KEY": {
+      "targets": ["supabase-production"],
+      "features": ["notify"]
+    },
+    "KAKAO_ALIMTALK_API_SECRET": {
+      "targets": ["supabase-production"],
+      "features": ["notify"]
+    },
+    "KAKAO_ALIMTALK_PFID": {
+      "targets": ["supabase-production"],
+      "features": ["notify"]
+    },
+    "KAKAO_ALIMTALK_FROM": {
+      "targets": ["supabase-production"],
+      "features": ["notify"]
+    },
+    "KAKAO_ALIMTALK_TEMPLATE_CHEER_RECEIVED": {
+      "targets": ["supabase-production"],
+      "features": ["notify"]
+    },
+    "KAKAO_ALIMTALK_TEMPLATE_GOAL_CREATED": {
+      "targets": ["supabase-production"],
+      "features": ["notify"]
+    },
+    "KAKAO_ALIMTALK_TEMPLATE_CASHOUT_REQUESTED": {
+      "targets": ["supabase-production"],
+      "features": ["cashout-notifications"]
+    },
+    "KAKAO_ALIMTALK_TEMPLATE_CASHOUT_PAID": {
+      "targets": ["supabase-production"],
+      "features": ["cashout-notifications"]
+    },
+    "OPS_EVENT_URL": {
+      "targets": ["supabase-production"],
+      "features": ["ops-events"]
+    },
+    "OPS_EVENT_TOKEN": {
+      "targets": ["supabase-production"],
+      "features": ["ops-events"]
+    }
   },
   "targets": {
     "vercel-production": {
       "provider": "vercel",
-      "features": ["core", "cashout", "cashout-notifications", "kakao-auth", "kakao-share", "analytics", "payments", "error-tracking"]
+      "features": [
+        "core",
+        "cashout",
+        "cashout-notifications",
+        "kakao-auth",
+        "kakao-share",
+        "analytics",
+        "payments",
+        "error-tracking"
+      ]
     },
     "supabase-production": {
       "provider": "supabase",
-      "features": ["core", "profile", "wordmap", "payments", "app-channel-apple", "app-channel-google", "app-channel-google-alternative", "app-channel-google-alternative-report", "app-channel-mobile-cashout", "app-channel-push", "app-channel-toss", "app-channel-reconcile", "slack", "lead-capture", "kakao-auth", "notify", "cashout-notifications", "ops-events", "storage-cleanup", "error-tracking"]
+      "features": [
+        "core",
+        "profile",
+        "wordmap",
+        "payments",
+        "app-channel-mobile-cashout",
+        "slack",
+        "lead-capture",
+        "kakao-auth",
+        "notify",
+        "cashout-notifications",
+        "ops-events",
+        "storage-cleanup",
+        "error-tracking"
+      ]
+    },
+    "app-apple": {
+      "provider": "supabase",
+      "features": [
+        "app-channel-apple-login",
+        "app-channel-apple-deletion",
+        "app-channel-apple-payment",
+        "app-channel-push",
+        "app-channel-reconcile"
+      ]
+    },
+    "app-google": {
+      "provider": "supabase",
+      "features": [
+        "app-channel-google-payment",
+        "app-channel-push",
+        "app-channel-reconcile"
+      ]
+    },
+    "app-toss": {
+      "provider": "supabase",
+      "features": [
+        "app-channel-toss-login",
+        "app-channel-toss-payment",
+        "app-channel-push",
+        "app-channel-reconcile"
+      ]
+    },
+    "app-google-alternative": {
+      "provider": "supabase",
+      "features": [
+        "app-channel-google-alternative-payment",
+        "app-channel-google-alternative-report",
+        "app-channel-push",
+        "app-channel-reconcile"
+      ]
     }
   }
 }

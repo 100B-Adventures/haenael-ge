@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdtempSync,
-  readFileSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
 } from "node:fs";
@@ -16,11 +16,14 @@ import { fileURLToPath } from "node:url";
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(scriptDir, "../..");
 const workspaceCandidate = resolve(projectRoot, "..");
-const workspaceRoot = existsSync(join(workspaceCandidate, "web/src")) ? workspaceCandidate : projectRoot;
+const workspaceRoot = existsSync(join(workspaceCandidate, "web/src"))
+  ? workspaceCandidate
+  : projectRoot;
 const contractPath = join(projectRoot, "qa/contracts/deploy-env.contract.json");
 const contract = JSON.parse(readFileSync(contractPath, "utf8"));
 const args = process.argv.slice(2);
-const dbContainer = process.env.SUPABASE_DB_CONTAINER ?? "supabase_db_haenael-ge";
+const dbContainer = process.env.SUPABASE_DB_CONTAINER ??
+  "supabase_db_haenael-ge";
 
 function argValue(name, fallback = undefined) {
   const index = args.indexOf(name);
@@ -41,10 +44,20 @@ function extractCodeEnvNames() {
   const denoPattern = /Deno\.env\.get\(["']([A-Z][A-Z0-9_]*)["']\)/g;
   for (const sourceRoot of contract.sourceRoots) {
     const workspacePath = join(workspaceRoot, sourceRoot);
-    const packagedPath = join(projectRoot, sourceRoot.startsWith("web/") ? sourceRoot.slice("web/".length) : sourceRoot);
-    const resolvedSourceRoot = existsSync(workspacePath) ? workspacePath : packagedPath;
+    const packagedPath = join(
+      projectRoot,
+      sourceRoot.startsWith("web/")
+        ? sourceRoot.slice("web/".length)
+        : sourceRoot,
+    );
+    const resolvedSourceRoot = existsSync(workspacePath)
+      ? workspacePath
+      : packagedPath;
     for (const path of walk(resolvedSourceRoot)) {
-      if (!/\.(?:ts|tsx|js|mjs)$/.test(path) || /(?:\.test\.|__tests__)/.test(path)) continue;
+      if (
+        !/\.(?:ts|tsx|js|mjs)$/.test(path) ||
+        /(?:\.test\.|__tests__)/.test(path)
+      ) continue;
       const source = readFileSync(path, "utf8");
       for (const pattern of [processPattern, denoPattern]) {
         pattern.lastIndex = 0;
@@ -59,13 +72,21 @@ function assertInventoryClassified() {
   const discovered = extractCodeEnvNames();
   const declared = new Set(Object.keys(contract.variables));
   const system = new Set(contract.systemVariables);
-  const unclassified = [...discovered].filter((name) => !declared.has(name) && !system.has(name)).sort();
-  console.log(`ENV_CODE_INVENTORY discovered=${discovered.size} classified=${discovered.size - unclassified.length}`);
+  const unclassified = [...discovered].filter((name) =>
+    !declared.has(name) && !system.has(name)
+  ).sort();
+  console.log(
+    `ENV_CODE_INVENTORY discovered=${discovered.size} classified=${
+      discovered.size - unclassified.length
+    }`,
+  );
   if (unclassified.length) {
     console.error(`ENV_CONTRACT_FAIL unclassified=${unclassified.join(",")}`);
     return false;
   }
-  console.log(`ENV_CONTRACT_CONDITIONAL ${conditionallyRequired().join(" ") || "none"}`);
+  console.log(
+    `ENV_CONTRACT_CONDITIONAL ${conditionallyRequired().join(" ") || "none"}`,
+  );
   console.log("ENV_CONTRACT_PASS unclassified=0");
   return true;
 }
@@ -78,7 +99,10 @@ function requiredForTarget(targetName) {
     .filter(([, rule]) => !rule.optional)
     .filter(([, rule]) => rule.targets.includes(targetName))
     .filter(([, rule]) => rule.features.some((feature) => enabled.has(feature)))
-    .map(([name, rule]) => ({ name, features: rule.features.filter((feature) => enabled.has(feature)) }))
+    .map(([name, rule]) => ({
+      name,
+      features: rule.features.filter((feature) => enabled.has(feature)),
+    }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -88,7 +112,7 @@ function requiredForTarget(targetName) {
 function conditionallyRequired() {
   const variables = Object.entries(contract.variables)
     .filter(([, rule]) => rule.requiredWhen)
-    .map(([name, rule]) => `${name}(${rule.requiredWhen})`)
+    .map(([name, rule]) => `${name}(${rule.requiredWhen})`);
   const vaultSecrets = (contract.vaultSecrets ?? [])
     .filter((rule) => rule.requiredWhen)
     .map((rule) => `vault:${rule.name}(${rule.requiredWhen})`);
@@ -156,14 +180,21 @@ function parseProviderEnvironment(targetName) {
       }
     }
     if (provider === "supabase") {
-      const raw = execFileSync("supabase", ["secrets", "list", "--output-format", "json"], {
+      const raw = execFileSync("supabase", [
+        "secrets",
+        "list",
+        "--output-format",
+        "json",
+      ], {
         cwd: workspaceRoot,
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
       });
       const parsed = JSON.parse(raw);
       const rows = Array.isArray(parsed) ? parsed : parsed.secrets ?? [];
-      const names = new Set(rows.map((row) => row.name ?? row.key).filter(Boolean));
+      const names = new Set(
+        rows.map((row) => row.name ?? row.key).filter(Boolean),
+      );
       return { names, values: new Map(), valueCheck: "unavailable" };
     }
   } catch {
@@ -174,7 +205,11 @@ function parseProviderEnvironment(targetName) {
 }
 
 function namesFromFile(path) {
-  return new Set(readFileSync(resolve(process.cwd(), path), "utf8").split(/\r?\n/).map((line) => line.trim()).filter(Boolean));
+  return new Set(
+    readFileSync(resolve(process.cwd(), path), "utf8").split(/\r?\n/).map((
+      line,
+    ) => line.trim()).filter(Boolean),
+  );
 }
 
 function invalidValueReason(value) {
@@ -193,29 +228,56 @@ async function parseVaultNames(source) {
   if (source === "local-db") {
     const raw = execFileSync(
       "docker",
-      ["exec", "-i", dbContainer, "psql", "-U", "postgres", "-d", "postgres", "-At", "-c", "SELECT name FROM vault.secrets ORDER BY name;"],
+      [
+        "exec",
+        "-i",
+        dbContainer,
+        "psql",
+        "-U",
+        "postgres",
+        "-d",
+        "postgres",
+        "-At",
+        "-c",
+        "SELECT name FROM vault.secrets ORDER BY name;",
+      ],
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     );
-    return new Set(raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean));
+    return new Set(
+      raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+    );
   }
   if (source === "provider") {
     const projectRef = process.env.SUPABASE_PROJECT_REF;
     const accessToken = process.env.SUPABASE_ACCESS_TOKEN;
     if (!projectRef || !accessToken) {
-      console.error("VAULT_PROVIDER_QUERY_FAILED missing=SUPABASE_PROJECT_REF,SUPABASE_ACCESS_TOKEN");
+      console.error(
+        "VAULT_PROVIDER_QUERY_FAILED missing=SUPABASE_PROJECT_REF,SUPABASE_ACCESS_TOKEN",
+      );
       process.exit(3);
     }
-    const response = await fetch(`https://api.supabase.com/v1/projects/${projectRef}/database/query`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ query: "SELECT name FROM vault.secrets ORDER BY name" }),
-    });
+    const response = await fetch(
+      `https://api.supabase.com/v1/projects/${projectRef}/database/query`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          query: "SELECT name FROM vault.secrets ORDER BY name",
+        }),
+      },
+    );
     if (!response.ok) {
       console.error(`VAULT_PROVIDER_QUERY_FAILED status=${response.status}`);
       process.exit(3);
     }
     const rows = await response.json();
-    return new Set((Array.isArray(rows) ? rows : rows.result ?? []).map((row) => row.name).filter(Boolean));
+    return new Set(
+      (Array.isArray(rows) ? rows : rows.result ?? []).map((row) => row.name)
+        .filter(Boolean),
+    );
   }
   throw new Error(`unsupported vault source: ${source}`);
 }
@@ -223,7 +285,10 @@ async function parseVaultNames(source) {
 let ok = assertInventoryClassified();
 if (args.includes("--static-only")) process.exit(ok ? 0 : 1);
 
-if (args.includes("--only-if-vercel") && process.env.VERCEL !== "1" && !process.env.VERCEL_ENV) {
+if (
+  args.includes("--only-if-vercel") && process.env.VERCEL !== "1" &&
+  !process.env.VERCEL_ENV
+) {
   console.log("ENV_TARGET_CHECK_SKIPPED reason=not-vercel-runtime");
   process.exit(ok ? 0 : 1);
 }
@@ -237,13 +302,17 @@ if (
   process.env.VERCEL_ENV &&
   process.env.VERCEL_ENV !== "production"
 ) {
-  console.log(`ENV_TARGET_CHECK_SKIPPED reason=non-production-vercel-env env=${process.env.VERCEL_ENV}`);
+  console.log(
+    `ENV_TARGET_CHECK_SKIPPED reason=non-production-vercel-env env=${process.env.VERCEL_ENV}`,
+  );
   process.exit(ok ? 0 : 1);
 }
 
 const targetName = argValue("--target");
 if (!targetName) {
-  console.error("usage: check-deploy-env.mjs --target <target> --source provider|runtime|file");
+  console.error(
+    "usage: check-deploy-env.mjs --target <target> --source provider|runtime|file",
+  );
   process.exit(2);
 }
 
@@ -253,28 +322,38 @@ if (source === "provider") snapshot = parseProviderEnvironment(targetName);
 else if (source === "runtime") {
   snapshot = {
     names: new Set(Object.keys(process.env)),
-    values: new Map(Object.entries(process.env).filter((entry) => entry[1] !== undefined)),
+    values: new Map(
+      Object.entries(process.env).filter((entry) => entry[1] !== undefined),
+    ),
     valueCheck: "runtime",
   };
 } else if (source === "file") {
   const valuesFile = argValue("--values-file");
   const values = valuesFile
-    ? parseDotenvValues(readFileSync(resolve(process.cwd(), valuesFile), "utf8"))
+    ? parseDotenvValues(
+      readFileSync(resolve(process.cwd(), valuesFile), "utf8"),
+    )
     : new Map();
   snapshot = {
-    names: valuesFile ? new Set(values.keys()) : namesFromFile(argValue("--names-file")),
+    names: valuesFile
+      ? new Set(values.keys())
+      : namesFromFile(argValue("--names-file")),
     values,
     valueCheck: valuesFile ? "file" : "unavailable",
   };
-}
-else throw new Error(`unsupported source: ${source}`);
+} else throw new Error(`unsupported source: ${source}`);
 
 const mutation = argValue("--mutation");
-if (mutation?.startsWith("drop:")) snapshot.names.delete(mutation.slice("drop:".length));
+if (mutation?.startsWith("drop:")) {
+  snapshot.names.delete(mutation.slice("drop:".length));
+}
 if (mutation?.startsWith("blob:")) {
   const name = mutation.slice("blob:".length);
   snapshot.names.add(name);
-  snapshot.values.set(name, "eyJ2IjoidGVzdC1lbmNyeXB0ZWQtYmxvYi1zYW1wbGUtMTIzNDU2Nzg5MCJ9");
+  snapshot.values.set(
+    name,
+    "eyJ2IjoidGVzdC1lbmNyeXB0ZWQtYmxvYi1zYW1wbGUtMTIzNDU2Nzg5MCJ9",
+  );
   snapshot.valueCheck = "mutation";
 }
 
@@ -285,36 +364,70 @@ const invalid = required.flatMap(({ name }) => {
   const reason = invalidValueReason(snapshot.values.get(name));
   return reason ? [{ name, reason }] : [];
 });
-console.log(`ENV_TARGET target=${targetName} source=${source} required=${required.length} present=${required.length - missing.length} missing=${missing.length}`);
+console.log(
+  `ENV_TARGET target=${targetName} source=${source} required=${required.length} present=${
+    required.length - missing.length
+  } missing=${missing.length}`,
+);
 for (const { name, features } of required) {
   const invalidEntry = invalid.find((entry) => entry.name === name);
-  const status = !snapshot.names.has(name) ? "MISSING" : invalidEntry ? "INVALID" : "PRESENT";
-  console.log(`${status} ${name} feature=${features.join("+")}${invalidEntry ? ` reason=${invalidEntry.reason}` : ""}`);
+  const status = !snapshot.names.has(name)
+    ? "MISSING"
+    : invalidEntry
+    ? "INVALID"
+    : "PRESENT";
+  console.log(
+    `${status} ${name} feature=${features.join("+")}${
+      invalidEntry ? ` reason=${invalidEntry.reason}` : ""
+    }`,
+  );
 }
 if (missing.length) {
-  console.error(`ENV_TARGET_FAIL missing_names=${missing.map(({ name }) => name).join(",")}`);
+  console.error(
+    `ENV_TARGET_FAIL missing_names=${
+      missing.map(({ name }) => name).join(",")
+    }`,
+  );
   ok = false;
 }
 if (invalid.length) {
-  console.error(`ENV_TARGET_FAIL invalid=${invalid.map(({ name, reason }) => `${name}:${reason}`).join(",")}`);
+  console.error(
+    `ENV_TARGET_FAIL invalid=${
+      invalid.map(({ name, reason }) => `${name}:${reason}`).join(",")
+    }`,
+  );
   ok = false;
 }
 if (!missing.length && !invalid.length) {
-  console.log(`ENV_TARGET_PASS missing=0 invalid=0 value_check=${snapshot.valueCheck}`);
+  console.log(
+    `ENV_TARGET_PASS missing=0 invalid=0 value_check=${snapshot.valueCheck}`,
+  );
 }
 
 const requiredVault = requiredVaultForTarget(targetName);
 if (requiredVault.length) {
   const vaultSource = argValue("--vault-source");
   if (!vaultSource) {
-    console.error(`VAULT_TARGET_FAIL target=${targetName} reason=vault-source-required missing_names=${requiredVault.join(",")}`);
+    console.error(
+      `VAULT_TARGET_FAIL target=${targetName} reason=vault-source-required missing_names=${
+        requiredVault.join(",")
+      }`,
+    );
     ok = false;
   } else {
     const vaultPresent = await parseVaultNames(vaultSource);
-    const vaultMissing = requiredVault.filter((name) => !vaultPresent.has(name));
-    console.log(`VAULT_TARGET target=${targetName} source=${vaultSource} required=${requiredVault.length} present=${requiredVault.length - vaultMissing.length} missing=${vaultMissing.length}`);
+    const vaultMissing = requiredVault.filter((name) =>
+      !vaultPresent.has(name)
+    );
+    console.log(
+      `VAULT_TARGET target=${targetName} source=${vaultSource} required=${requiredVault.length} present=${
+        requiredVault.length - vaultMissing.length
+      } missing=${vaultMissing.length}`,
+    );
     if (vaultMissing.length) {
-      console.error(`VAULT_TARGET_FAIL missing_names=${vaultMissing.join(",")}`);
+      console.error(
+        `VAULT_TARGET_FAIL missing_names=${vaultMissing.join(",")}`,
+      );
       ok = false;
     } else {
       console.log("VAULT_TARGET_PASS missing=0");
