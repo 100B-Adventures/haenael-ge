@@ -1,5 +1,14 @@
 # 해낼게 V2 소셜 바이럴 루프 build 로그
 
+## 2026-12-10 앱 채널 결제 정확성 14회차 수정
+
+- Apple 구매 거래의 `appAccountToken`은 설치된 `expo-iap 4.2.0`과 OpenIAP Apple `2.1.0`의 `UUID.uuidString` 형식을 기준으로 대소문자를 정규화해 구매 의도의 소문자 UUID와 비교한다. 새 구매 리스너와 재실행 복구가 같은 비교 함수를 쓴다.
+- 재실행 복구가 `REFUND_PENDING`을 받으면 서버 기록 확인 뒤 기존 공용 화면 안내 영역에 환불 절차를 표시하고, 화면 반영 뒤에만 Apple 거래 완료와 로컬 대기열 제거를 진행한다. `REFUNDED`도 같은 순서로 안내한다.
+- Apps in Toss 환불 안내는 사용자가 토스 앱에서 먼저 요청하고 해낼게가 확인 뒤 승인하는 공식 절차로 바꿨다. 이미 환불된 주문은 로컬 대기열에서 제거하고 다음 주문 복구를 계속한다.
+- 표적 시험은 모바일 Vitest 4파일 30건, Apps in Toss Vitest 2파일 13건, 두 TypeScript 검사와 Apps in Toss lint가 통과했다. 로그는 `.goal/runs/app-channels-round14/`이다. iOS 실기기 구매와 재실행 렌더, 실제 공급자 거래, 전체 회귀, 운영 반영은 미검증이다.
+
+> STAMP: 2026-12-10 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=D-064·D-066, 14회차 리뷰, 설치된 expo-iap·OpenIAP 2.1.0 원본, Apps in Toss 공식 문서, 로컬 계약 시험 · 고민=환불 대기 안내가 실제로 화면에 반영되기 전에 거래와 대기열이 사라지지 않도록 비동기 완료 순서를 고정했다.
+
 ## 2026-12-10 앱 채널 결제 정확성 13회차 수정
 
 - Apple 환불 처리 대기는 서버 기록 성공 뒤 StoreKit 거래를 finish하고 로컬 큐를 지운다. 새 구매 중에는 상품 ID와 `appAccountToken`이 모두 현재 구매 의도와 맞는 거래만 받는다. 안내 문구는 Apple 본인 신청과 Google Play·Apps in Toss 사람 확인 뒤 환불을 구분한다.
