@@ -10,6 +10,13 @@
 - 회장 원문: 11-25 23:33 "QA는 지금 E2E하는거 아니야? 무슨 텍스트가 보이는지 실제로 공유가 되는지, 심지어는 클릭이 되는지 안되는지조차 모르는게 말이됨?" · 11-27 01:29 "지금 이세션에서할거다했냐? 남았으면 codex 시켜 ios android 미니앱 근황은?" · 12-09 03:17 "뭐 아직도 할게 남았냐 너?"
 
 
+## 2026-12-10 17:46 KST · Codex 두 건 회수, 앱 10회차 리뷰 중
+- 2.4.7 CSP: fix/csp-ga-247-20261210 7ee754d(push). CI 48500675545 success(테스트됨). 운영 배포는 회장 원문 필요.
+- 앱 결제: feat/app-channels-on-245-20261205 80a0e75(push). N-1·m-9-1·m-9-2·m-9-3 수정 커밋, m-9-4 남음. CI 48507538373 진행, 10회차 리뷰(Claude Opus) 진행.
+- Codex 새 대화: 앱 01a25eee-235e-77c1-b93a-dde06cf45a93, CSP 01a25eec-cd3e-7671-8115-9521dfd8e0a4. 옛 01a24636 은 보관돼 이어 쓸 수 없다. CODEX_ALLOWED_PATHS 는 저장소 상대 접두사로 준다(절대 경로를 주면 범위 밖 오판 rc=3).
+- GlitchTip _health 502(16:5x 관찰).
+- 다음: CI·리뷰 회수 → BLOCK 이면 같은 Codex 대화로 재수정, PASS 면 main 2.4.7 위로 재이관.
+
 ## 2026-12-10 16:52 KST · Codex 한도 풀림, 두 건 발주
 - 관찰됨: codex exec 응답 정상(16:47). 앱 결제 N-1·m-9-1·m-9-2 를 haenael-ge-v2-hotfix 에서 resume 01a24636-… 로 발주(제한 120분).
 - 2.4.7 CSP(connect-src www.google.com)는 haenael-ge-welcome 의 fix/csp-ga-247-20261210(46a131d 기준)에서 따로 발주(제한 40분).
