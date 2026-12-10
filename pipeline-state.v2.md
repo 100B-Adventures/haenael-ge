@@ -4,28 +4,27 @@
 # v1 환전 라인은 pipeline-state.core.md 가 계속 소유한다. 두 파일은 서로 덮지 않는다.
 # 규약 = ~/.claude/standards/state-file-convention.md §라인
 project: haenael-ge
+version_line: "2.4"   # 이 라인 산출물은 전부 2.4.x. 운영 2.4.7 (회장 2026-12-11 "너가 직접 버젼 다 맞추고")
 line: v2
 repo: /Users/sj/sj_code_master/haenael-ge
 pipeline_version: 1
 controller: claude  # 승인(qa 독립 검증) = Claude, 개발·QA 루프 = Codex Goal (회장 2026-11-08)
-current_stage: ship  # 2026-11-11 14:27 KST qa 승인(독립 검증 6차 PASS, source ad7dce4). 2026-11-11 15:2x 운영 2.1.3 반영(회장 11-11 정책 원문), 11-12 02시 문서 커밋 585ba55 를 staging 회귀 45/45 뒤 main 반영. 이전 주석: 2026-11-08 재개방: 2.1.1 은 qa 독립 승인 없이 운영 배포됨. 04:30 QA 회귀 37/45·디자인 9/9 불일치. 회장 "추가 커밋으로 오류잡고"
+current_stage: ship  # 운영 2.4.7(7ee754d) 배포됨. 2.4.x 는 /approve qa 를 거치지 않았다(마지막 qa 승인 회귀 = 2.3.2)
 latest_preview_deployment:
-  version: 2.3.2  # release_tag 2.3.2+fix-kakao-share-csp (2026-11-21 갱신. 이전 머리말은 2.1.3/2.2.1 에 멈춰 있었다)
-  source_sha: 23d0a33d91614b24fa6db9950867c06bee5f8792  # 전체 회귀 대상. 다음 커밋은 e2e·문서만(제품 코드 diff 0)
-  url: https://haenael-ge-v2-staging-100-b.vercel.app
-  deployment: haenael-hse9rjh7i-100-b.vercel.app (NEXT_PUBLIC_KAKAO_JS_KEY build-env 포함)
-  supabase_project_ref: ezzklgotgydwxqebfoys
-  regression_evidence: .goal/runs/v2-2.3.2-regression-23d0a33/ (r1 44/45 LG-02 30초 초과, r2 45/45 retries 0)
-  qa_approved: true  # 2026-11-21 회귀 23d0a33-r2 45/45, Codex 2회 리뷰 지적 반영
-  production_deployed: true  # 2026-11-21 07bb848
+  version: 2.4.7
+  source_sha: 7ee754d2dbb2f693a304ea8e34d8aed2c9e7f554
+  url: https://haenael-nx80f8nv0-haenaelgeofficial-8330.vercel.app
+  qa_approved: false  # 관찰: health·/·/updates·/privacy 200, CSP 확인, CI 48500675545. 전체 회귀·독립 QA 는 안 함
+  production_deployed: true
 latest_production_deployment:
-  version: 2.3.2  # release_tag 2.3.2+fix-kakao-share-csp
-  source_sha: 07bb8483ddc02801a4bf5e5c909044b2a9e741d6
+  version: 2.4.7
+  source_sha: 7ee754d2dbb2f693a304ea8e34d8aed2c9e7f554
   url: https://haenael-ge.vercel.app
-  deployment: main push 자동배포
+  deployment: haenael-mk953iokn-haenaelgeofficial-8330.vercel.app (vercel deploy --prod)
   supabase_project_ref: ossvejipdivgxzcqszbw
-  ci: "main CI 44868163675 success, 운영 읽기 전용 E2E 44868602347 success (07bb848)"
-  approval: '회장 2026-11-21 08:4x "QA도 했고 ... SSOT 업데이트 했어 ... 그랬으면은 메인 올리고 CI 확인하고". staging 결과 우편함 송부'
+  ci: "main 7ee754d CI 48500675545 success"
+  approval: '회장 2026-12-10 20:57 "해"(20:09 보고의 2.4.7 배포 추천안에 대한 답)'
+  observed: "2026-12-11 00:59 KST /api/health 2.4.7 · 7ee754d"
 stage_timestamps:
   plan:       { completed: 2026-10-13 10:20 }
   # 2026-10-19 04:1x design 승격. 회장 1차 조건부 승인(D-036)의 조건이 충족됐다.
@@ -36,12 +35,13 @@ stage_timestamps:
   build:      { entered: 2026-10-20 15:40, completed: 2026-10-25 13:23 }
   qa:         { entered: 2026-10-25 13:23, completed: 2026-11-08 03:27 }
   ship:       { completed: 2026-11-08 03:28 }
-release_train: 2.0
+release_train: 2.4
 distribution:
   selected:
     - { channel: web, priority: primary, reason: "D-018 웹 우선. SSR 가능·즉시 배포·심사 없음" }
     - { channel: appintoss, priority: secondary, reason: "D-018 모바일 2차. CSR 전용·심사 필요" }
 release_targets:
+  - { release: 2.4.7, channel: web, url: https://haenael-ge.vercel.app, deployed: 2026-12-10, health_version: 2.4.7 }
   - { release: 2.1.1, channel: web, url: https://haenael-ge.vercel.app, deployed: 2026-11-08 03:28, health_version: 2.1.1 }
   - { release: 2.0.0, channel: web, url: https://haenael-ge.vercel.app, deployed: 2026-10-14 00:56, health_version: 2.0.0 }
 # approved_stages: 2026-11-11 14:27 KST 독립 검증 6차로 마지막 단계 추가. stage-gate 가 읽는 단일 필드
@@ -51,13 +51,13 @@ approved_artifacts:
     - { path: docs/plan/haenael-v2-blueprint-v1.0.0-opus48.md, version: 1.0.0, status: approved, label: "V2 청사진" }
   design:
     # v2 소셜 바이럴 루프 라운드 (2026-09-16 ~ 2026-10-12). core 라인에서 이관.
-    - { path: docs/design/prototypes/social-viral-loop-v3-opus5.html, version: 3.0.0, status: approved, label: "소셜 바이럴 루프 v3 프로토타입(6차 개정 + D-041 확정 반영 PATCH)", sha256: afca1c0374e5c7f7df6e874e41be3f59f6463b2b256f5e2c4e6fef6b24d5de9a }
-    - { path: DESIGN.md, version: unversioned, status: approved, label: "디자인 시스템(수직 간격 토큰·접기 규칙·상호작용 출고 검사 신설)", sha256: 7a4eea086b63c4d61a75ee850843a19e8170fafe91eefd21b21ffe92772db4d5 }
+    - { path: docs/design/prototypes/social-viral-loop-v3-opus5.html, version: 3.0.0, status: draft, label: "[승인 뒤 수정됨] 소셜 바이럴 루프 v3 프로토타입(6차 개정 + D-041 확정 반영 PATCH)", sha256: afca1c0374e5c7f7df6e874e41be3f59f6463b2b256f5e2c4e6fef6b24d5de9a }
+    - { path: DESIGN.md, version: unversioned, status: draft, label: "[승인 뒤 수정됨] 디자인 시스템(수직 간격 토큰·접기 규칙·상호작용 출고 검사 신설)", sha256: 7a4eea086b63c4d61a75ee850843a19e8170fafe91eefd21b21ffe92772db4d5 }
     - { path: docs/design/standard-ux-writing.md, version: unversioned, status: approved, label: "UX 라이팅 말투 규칙", sha256: 06e4ba1007bbb37c552d6c56a4fdfe4abbe86bcc06c9776dc4579b009fe26ece }
     - { path: docs/design/prototypes/social-viral-loop-v2-opus48.html, version: 2.0.0, status: superseded, label: "소셜 바이럴 루프 v2 프로토타입(v3 로 대체됨 2026-10-19)", sha256: cf4a78fe7041c00f8f4336fcbbb3107f2230f404b1f1116840dcaf469bdb9626 }
     - { path: docs/design/prototypes/core-viral-motion-shotgun-v1-opus48.html, version: 1.0.0, status: approved, label: "바이럴 모션 샷건", sha256: a5d87276065b4bd4968ac201f11b259f437aa1dc9b43f4886b5ddf78051122b2 }
     - { path: docs/design/motion-concepts-haenael-ge.html, version: unversioned, status: approved, label: "모션 컨셉", sha256: 42abb59bf55b514f2388f0de8ce935c46bcf56e67a6fac7a3c6bb56aeb442690 }
-    - { path: docs/design/prototypes/screen-inventory-v3.md, version: 3.0.0, status: approved, label: "화면 인벤토리 v3", sha256: a61efc9fdfce3e8643895661706c229f8882dc9ecd1176fcef291e9c085aa267 }
+    - { path: docs/design/prototypes/screen-inventory-v3.md, version: 3.0.0, status: draft, label: "[승인 뒤 수정됨] 화면 인벤토리 v3", sha256: a61efc9fdfce3e8643895661706c229f8882dc9ecd1176fcef291e9c085aa267 }
     - { path: docs/design/prototypes/ui-evidence-friends-invite.txt, version: unversioned, status: approved, label: "친구·초대 화면 실측 증거", sha256: 8e40b2440152cf68f07b5973c0ea0c1eeca1e57f8721aedbedddd50c2b7a91e2 }
     - { path: docs/design/prototypes/ui-evidence-landing-wordmap-i18n.txt, version: unversioned, status: approved, label: "랜딩·워드맵 다국어 실측 증거", sha256: a71a49d17dc4475d30308516a0c2f423bc8285256d288097ac5691e016d227e8 }
   eng-design:
@@ -77,38 +77,29 @@ approved_artifacts:
     - { path: docs/eng-design/architecture-social-viral-loop-web-first-v1.1.0.md, version: 1.1.0, status: superseded, label: "[v1.2.5 로 대체] V2 웹 우선 시스템 구성도(다이어그램 7종)", sha256: b2a7f81a68583886cd39e81b4462f976b020cd0fbb8297e772ca8675cc6bff71 }
     - { path: docs/eng-design/test-plan-social-viral-loop-web-first-v1.1.0.md, version: 1.1.0, status: superseded, label: "[v1.2.5 로 대체] V2 웹 우선 테스트 계획", sha256: 78a945e1061448af7a56356485d2c39f301f06bcb370cd8c60ea39c8f24bc7cd }
   build:
-    - { path: docs/build-log.md, version: unversioned, status: approved, label: "D-049 구현·검증 로그", sha256: 54ed4af2e27aeae26c7d039b18e75654dd984647b4bf2a91ffa68baab84f2620 }
-    - { path: docs/구현현황.md, version: unversioned, status: approved, label: "V2 구현 현황과 미검증 범위", sha256: 1ce212e96bb63a0e90e3b5c4c4e5657cc7129f683e998b6f9feee8ad40795c8b }
+    - { path: docs/build-log.md, version: unversioned, status: draft, label: "[승인 뒤 수정됨] D-049 구현·검증 로그", sha256: 54ed4af2e27aeae26c7d039b18e75654dd984647b4bf2a91ffa68baab84f2620 }
+    - { path: docs/구현현황.md, version: unversioned, status: draft, label: "[승인 뒤 수정됨] V2 구현 현황과 미검증 범위", sha256: 1ce212e96bb63a0e90e3b5c4c4e5657cc7129f683e998b6f9feee8ad40795c8b }
     - { path: docs/design/component-inventory-v1.0.0.md, version: unversioned, status: approved, label: "Storybook 컴포넌트 인벤토리", sha256: a1cd788c8a63056acfab1db6c202533772fad0f77772677e6de067df6d139384 }
     - { path: docs/eng-design/v2-prototype-server-contract-v1.0.0-gpt-codex-20261025-0653.md, version: unversioned, status: approved, label: "프로토타입 구현 서버 계약 보완", sha256: b2505912b09c4b6b4e396fdbc5d87d34f010815c202082e42322c09d0949fe6e }
     - { path: supabase/migrations/20261025010000_v2_prototype_contract_completion.sql, version: unversioned, status: approved, label: "신규 migration, staging 적용·운영 미적용", sha256: 131046072ee84a5306f6578826ff74767e0d1b4e7f2d8b4277a9819b95630999 }
   qa:
     # 2026-11-11 14:27 KST qa 승인 핀(독립 검증 6차). 해시 핀 = docs/pipeline/pins/approved-qa-pins.json (artifact commit aaffb94)
-    - { path: docs/qa/qa-tracker.md, version: 2.1.24, status: approved, label: "W-12 QA 추적(F-9 해소, source ad7dce4)", sha256: c2282e9e41ade2857f1f2b275ae07e3952c062105941f1afef9589f5fb9066d7 }
+    - { path: docs/qa/qa-tracker.md, version: 2.1.24, status: draft, label: "[승인 뒤 수정됨] W-12 QA 추적(F-9 해소, source ad7dce4)", sha256: c2282e9e41ade2857f1f2b275ae07e3952c062105941f1afef9589f5fb9066d7 }
     - { path: docs/qa/v2-regression-ad7dce4-v1.0.0-claude-opus-20261111-1430.md, version: 1.0.0, status: approved, label: "누적 회귀 45/45 케이스별(source ad7dce4)", sha256: 6bd4fe0a94290a5cc2fa6724b7fe03518b565e088693ce629438ddf6510f08ba }
-    - { path: docs/qa/design-conformance-matrix.md, version: 2.1.23, status: approved, label: "프로토타입·staging 8열 대조 26 일치/0 불일치/0 미확인", sha256: 3c8458a0a7bd91a967dea8c921a9b13dc908100e11cab6972bc7b07a8b32829b }
+    - { path: docs/qa/design-conformance-matrix.md, version: 2.1.23, status: draft, label: "[승인 뒤 수정됨] 프로토타입·staging 8열 대조 26 일치/0 불일치/0 미확인", sha256: 3c8458a0a7bd91a967dea8c921a9b13dc908100e11cab6972bc7b07a8b32829b }
     - { path: docs/qa/security-report.md, version: 2.1.1, status: approved, label: "보안 검증(SEC-EXT-01 PASS, SEC-PAY-01 accepted_unverified)", sha256: a44645748c3e017ec7e250258f0b1965fa848c168a3939aade047fa191b5d25a }
     - { path: docs/qa/cross-browser-matrix.md, version: 2.0.0, status: approved, label: "Chromium·모바일 검증, 선택 브라우저 미검증(회장 지정 없는 선택 항목)", sha256: 6e2ddce27342f2b2cadc7e82a329af3040d07e45eeac46e593fe1de6a2590d55 }
     - { path: docs/qa/perf-report.md, version: 2.0.0, status: approved, label: "성능 측정 범위, Web Vitals·부하 미검증(회장 지정 없는 선택 항목)", sha256: bd842698a3cb7a27fc477842c2569ed5205320dff716f883e70742601885c092 }
-  qa:
-    - { path: docs/qa/v2-staging-qa-v1.0.0-gpt-codex-20261025-0815.md, version: unversioned, status: superseded, label: "현재 staging QA, OAuth·PG 미검증으로 승인 보류", sha256: 5c32e855d0e95890effe460ae31904701b876146b51b229ae30dca14a7696658 }
-    - { path: docs/qa/qa-tracker-v2-social-viral-loop.md, version: unversioned, status: superseded, label: "현재 기능 QA 추적", sha256: 845eb0acf7e93f5912c622ddd4187d9307046d826450ec7123f0e2df9f695662 }
-    - { path: docs/qa/design-conformance-matrix.md, version: unversioned, status: superseded, label: "프로토타입·staging 대조", sha256: d1a5d7d591a752c8e18ce2576639916d930a8950d12a2a58d5ee41d2272f28ad }
-    - { path: docs/qa/cross-browser-matrix.md, version: unversioned, status: superseded, label: "Chromium·모바일 검증, 선택 브라우저 미검증", sha256: 6e2ddce27342f2b2cadc7e82a329af3040d07e45eeac46e593fe1de6a2590d55 }
-    - { path: docs/qa/security-report.md, version: unversioned, status: superseded, label: "보안 검증과 미검증 범위", sha256: 7edd2b218baf1f1cc87f1bbc6c3bb6e60f11a9a5ac05a3a08679c99037d0d9f3 }
-    - { path: docs/qa/perf-report.md, version: unversioned, status: superseded, label: "성능 측정 범위, Web Vitals·부하 미검증", sha256: bd842698a3cb7a27fc477842c2569ed5205320dff716f883e70742601885c092 }
   ship:
-    - { path: RELEASE.md, version: 2.1.1, status: approved, label: "해낼게 2.1.1 운영 릴리스 매니페스트" }
-    - { path: CHANGELOG.md, version: 2.1.1, status: approved, label: "2.1.1 변경 기록" }
-    - { path: RELEASE.md, version: 2.0.0, status: approved, label: "해낼게 2.0.0 릴리스 매니페스트" }
-    - { path: CHANGELOG.md, version: 2.0.0, status: approved, label: "2.0.0 변경 기록" }
+    - { path: RELEASE.md, version: 2.4.7, status: draft, label: "해낼게 2.4.7 릴리스 매니페스트(운영 배포됨, qa 승인 없음)" }
+    - { path: CHANGELOG.md, version: 2.4.7, status: draft, label: "2.4.7 변경 기록" }
 stages:
   plan:       { status: approved, artifacts_ok: true }
   design:     { status: approved, artifacts_ok: true }
   eng-design: { status: approved, artifacts_ok: true }
   build:      { status: approved, artifacts_ok: true }
   qa:         { status: approved, artifacts_ok: true }
-  ship:       { status: in-progress, artifacts_ok: false }  # 2.1.2(ad7dce4) 운영 반영 대기. 2.1.1 은 released
+  ship:       { status: in-progress, artifacts_ok: false }  # 운영은 2.4.7. /approve ship 은 2.1.1 이 마지막
 critic_cycles:
   build:
     - { cycle: 1, critic: code-reviewer, major_findings: 0, resolved: true, chairman_qs: "asked=4 answered=4, D-049로 세 구현 선택과 무료 staging 조건 확정", evidence: docs/build-log.md }
@@ -201,6 +192,8 @@ override_expires: ""
 - 운영 배포·운영 DB 변경·실결제 미실행. 2026-10-14 릴리스 기록은 과거 이력이며 이번 승인 근거가 아니다.
 
 ## 승인 로그 (append-only · 최신순)
+
+2026-12-11 01:00 KST — 상태 정정(승인 아님). 이 파일이 11-08 판에 멈춰 100B 에 옛 상태가 떴다(회장 2026-12-11 00:32). 원인: 이 작업 폴더(session/core-20261015)가 11-07 이후 main 을 합친 적이 없음. 조치: main 7ee754d 를 합쳐 VERSION 2.4.7·release_train 2.4 로 맞춤. 승인 해시와 지금 파일이 다른 핀은 draft 로 내림(재승인 전). 2.4.x 는 /approve qa·ship 을 거치지 않았다.
 
 2026-11-15 16:25 KST — qa APPROVED (재확인) — 독립 검증 14차 PASS, 범위 1f90c0f..a713b7b (2.3.1+fix-cheer-sheet-height, staging source a713b7b health 직접 관찰, 운영은 2.3.0 1f90c0f). 같은 코드를 결제 플래그만 켠 로컬 dev(staging DB)에 띄워 낮은 화면 e2e 1 passed 재현, 390×664·568·844, 360×640, 1280×720, 1440×900 에서 닫기 top≥0·시트 하단<탭 상단·시트 내 스크롤 후 결제 버튼 hit-test=자신·가로 넘침 0, 주문 요청 0. 단위 103/103, staging 회귀 44/45 (실패 QA-TC-SP-02 = 45초 예산 시험결함, 단독 재실행 1 passed). 미검증: iOS Safari 실기기 safe-area·운영 렌더·staging 주소 e2e(결제 플래그 꺼짐). 후속: 닫기 버튼 스크롤 이탈, TC 번호 등록, summarize.mjs SHA 라벨, RELEASE.md qa_gate 갱신. 판정문 .goal/verify-20261115-1625-pass.md, approved_stages 변경 없음(ship 상태 유지), 운영 반영은 회장 원문 뒤.
 
