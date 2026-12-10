@@ -10,6 +10,11 @@
 - 회장 원문: 11-25 23:33 "QA는 지금 E2E하는거 아니야? 무슨 텍스트가 보이는지 실제로 공유가 되는지, 심지어는 클릭이 되는지 안되는지조차 모르는게 말이됨?" · 11-27 01:29 "지금 이세션에서할거다했냐? 남았으면 codex 시켜 ios android 미니앱 근황은?" · 12-09 03:17 "뭐 아직도 할게 남았냐 너?"
 
 
+## 2026-12-10 21:38 KST · 회장 "해": 2.4.7 운영 반영, 환불은 사람 승인(D-066), 앱 13회차 수정 발주
+- 관찰됨: 운영 health 2.4.7·7ee754d, main 7ee754d, CSP 차단 0건, www.google.com/g/collect 요청 나감, 일반 크롬 UA 에서 Meta PageView 1건 200(헤드리스 UA 는 Meta 가 안 보냄). GA4 실제 수신은 114 네트워크 차단으로 미검증.
+- 앱: Codex 01a25eee 에 남은 3건 발주(차단 1·M-1·M-2). 앱 식별자는 이 "해"에 포함하지 않음.
+- 다음: 회수 → CI → 14회차 리뷰 → main(2.4.7) 위로 재이관.
+
 ## 2026-12-10 20:09 KST · 웹 2.4.7 미리보기 확인
 - 관찰됨: https://haenael-nx80f8nv0-haenaelgeofficial-8330.vercel.app (Vercel 로그인 보호) health 2.4.7·7ee754d·database ok, 첫 화면·/updates·/privacy 200, connect-src 에 https://www.google.com 있음. 운영은 2.4.6 그대로.
 
