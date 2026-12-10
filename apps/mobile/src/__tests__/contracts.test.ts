@@ -5,6 +5,7 @@ import { decideUpdate } from "../lib/update-policy";
 import { shouldRequestReview } from "../lib/review-policy";
 import { canDeleteAccount, isPushCopySafe } from "../lib/policy";
 import { validateGoalDraft } from "../lib/goal-validation";
+import { requireCreditedStorePurchase } from "../lib/store-purchase-result";
 
 describe("모바일 앱 기능 계약", () => {
   it("TC-APP-06-2 /g 공개 목표는 앱으로 라우팅하지 않고 웹 결제를 보존한다", () => {
@@ -51,6 +52,14 @@ describe("모바일 앱 기능 계약", () => {
   it("TC-APP-02-5 Google consume은 서버만 수행하고 클라이언트는 Apple 거래만 finish한다", () => {
     expect(clientFinishesStoreTransaction("GOOGLE_PLAY")).toBe(false);
     expect(clientFinishesStoreTransaction("APPLE")).toBe(true);
+  });
+
+  it("TC-APP-02-18 환불 대기는 성공 결과가 아니며 기존 구매 문제 안내를 쓴다", () => {
+    expect(() => requireCreditedStorePurchase({
+      purchase_id: 91,
+      status: "REFUND_PENDING",
+      resolution_method: "APPLE_MANUAL",
+    })).toThrow("결제 확인이 끝나지 않았어요. 잠시 후 다시 확인해 주세요.");
   });
 
   it("TC-APP-07-1 리뷰 정상 경로: 응원 3건 이상 첫 워드맵에서 요청한다", () => {

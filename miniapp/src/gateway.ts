@@ -98,6 +98,24 @@ const removePendingSupportIntent = (intentId: string) => {
   writePendingSupportIntents(readPendingSupportIntents().filter((candidate) => candidate.intentId !== intentId));
 };
 
+export function parseCreditedSupportPurchase(payload: unknown): SupportPurchaseResult | null {
+  const data = (payload as { data?: Record<string, unknown> } | null)?.data;
+  if (
+    data?.status !== "CREDITED" ||
+    typeof data.purchase_id !== "number" ||
+    typeof data.cheer_id !== "number" ||
+    typeof data.clover_amount !== "number" ||
+    typeof data.available_at !== "string"
+  ) return null;
+  return {
+    purchaseId: data.purchase_id,
+    cheerId: data.cheer_id,
+    cloverAmount: data.clover_amount,
+    availableAt: data.available_at,
+    isReplay: data.is_replay === true,
+  };
+}
+
 export const demoGateway: AppGateway = {
   async signInWithToss() {
     return { memberId: "demo-member", nickname: "해낼 사람", isNew: true };
@@ -283,20 +301,7 @@ class SupabaseGateway implements AppGateway {
       }),
     });
     if (!response.ok) return null;
-    const payload = await response.json() as { data: {
-      purchase_id: number;
-      cheer_id: number;
-      clover_amount: number;
-      available_at: string;
-      is_replay: boolean;
-    } };
-    return {
-      purchaseId: payload.data.purchase_id,
-      cheerId: payload.data.cheer_id,
-      cloverAmount: payload.data.clover_amount,
-      availableAt: payload.data.available_at,
-      isReplay: payload.data.is_replay,
-    };
+    return parseCreditedSupportPurchase(await response.json());
   }
 
   async recoverPendingSupportPurchases(): Promise<SupportPurchaseResult[]> {

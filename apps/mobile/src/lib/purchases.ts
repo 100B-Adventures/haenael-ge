@@ -4,6 +4,7 @@ import * as SecureStore from "expo-secure-store";
 import { appConfig } from "./config";
 import { supabase } from "./supabase";
 import { AppError } from "./errors";
+import { requireCreditedStorePurchase } from "./store-purchase-result";
 import { createRequestKey } from "./request-key";
 import { productForAmount, type PurchaseProvider, type StoreProvider } from "./purchase-catalog";
 import {
@@ -105,8 +106,7 @@ export async function verifyStorePurchase(args: {
   });
   if (error) throw error;
   const value = data?.data ?? data;
-  if (!value?.purchase_id) throw new AppError("verification_invalid", "결제 확인 결과를 확인하지 못했어요.");
-  return value as VerifiedPurchase;
+  return requireCreditedStorePurchase(value) as VerifiedPurchase;
 }
 
 export async function startTossAlternativePayment(args: {

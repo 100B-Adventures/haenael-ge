@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { demoGateway } from "./gateway";
+import { demoGateway, parseCreditedSupportPurchase } from "./gateway";
 
 describe("공개 데이터 최소화 계약", () => {
   it("TC-AIT-008 친구 조회 정상 응답에는 금액과 순위 필드가 없다", async () => {
@@ -20,5 +20,15 @@ describe("공개 데이터 최소화 계약", () => {
 
   it("TC-TOSS-04-2 demo 미결 주문 복구는 실결제 없이 빈 결과를 반환한다", async () => {
     await expect(demoGateway.recoverPendingSupportPurchases()).resolves.toEqual([]);
+  });
+
+  it("TC-TOSS-04-4 환불 대기는 상품 지급 성공으로 처리하지 않는다", () => {
+    expect(parseCreditedSupportPurchase({
+      data: {
+        purchase_id: 92,
+        status: "REFUND_PENDING",
+        resolution_method: "TOSS_MANUAL",
+      },
+    })).toBeNull();
   });
 });
