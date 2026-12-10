@@ -86,10 +86,13 @@ function requiredForTarget(targetName) {
 // 보고 값은 못 읽으므로(운영 값은 Secret) 차단하지 않고 목록으로 드러낸다.
 // 값으로 판정하는 자리는 런타임 경고다(web/src/lib/supabase/service.ts 의 빈 목록 경고).
 function conditionallyRequired() {
-  return Object.entries(contract.variables)
+  const variables = Object.entries(contract.variables)
     .filter(([, rule]) => rule.requiredWhen)
     .map(([name, rule]) => `${name}(${rule.requiredWhen})`)
-    .sort();
+  const vaultSecrets = (contract.vaultSecrets ?? [])
+    .filter((rule) => rule.requiredWhen)
+    .map((rule) => `vault:${rule.name}(${rule.requiredWhen})`);
+  return [...variables, ...vaultSecrets].sort();
 }
 
 function requiredVaultForTarget(targetName) {
@@ -97,6 +100,7 @@ function requiredVaultForTarget(targetName) {
   if (!target) throw new Error(`unknown target: ${targetName}`);
   const enabled = new Set(target.features);
   return (contract.vaultSecrets ?? [])
+    .filter((rule) => !rule.optional)
     .filter((rule) => enabled.has(rule.feature))
     .map((rule) => rule.name)
     .sort();
