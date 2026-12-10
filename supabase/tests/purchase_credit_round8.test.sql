@@ -48,7 +48,9 @@ UPDATE public.clover_balance SET clover_count=0 WHERE member_id IN (
   '00000000-0000-0000-0000-000000000246',
   '00000000-0000-0000-0000-000000000247'
 );
-UPDATE public.app_channel_release_gate SET sandbox_enabled=true;
+-- These settlement cases exercise production credit and deletion blocking.
+UPDATE public.app_channel_release_gate
+SET sandbox_enabled=true, production_enabled=true, approval_reference='test-production-credit';
 
 INSERT INTO public.store_purchase_intent(
   id,supporter_member_id,goal_id,provider,product_id,clover_amount,
@@ -78,7 +80,7 @@ SELECT is((SELECT operation_status FROM public.credit_purchase(
 )), 'RECOVERY_REQUIRED', 'TC-APP-R8-M1 탈퇴 보류 중에도 기존 검증 작업은 재개한다');
 SELECT is((SELECT operation_status FROM public.credit_purchase(
   'CREDIT','APPLE','10000000-0000-0000-0000-000000000041',
-  jsonb_build_object('verified_member_id','00000000-0000-0000-0000-000000000241','account_binding','20000000-0000-0000-0000-000000000041','request_key','round8-resume-apple-01','provider_transaction_id','round8-m1-tx','environment','SANDBOX','product_id','haenael.cheer.clover.1','currency','KRW','gross_amount_minor',1200,'clover_amount',1,'message','','is_anonymous',false,'purchased_at',now())
+  jsonb_build_object('verified_member_id','00000000-0000-0000-0000-000000000241','account_binding','20000000-0000-0000-0000-000000000041','request_key','round8-resume-apple-01','provider_transaction_id','round8-m1-tx','environment','PRODUCTION','product_id','haenael.cheer.clover.1','currency','KRW','gross_amount_minor',1200,'clover_amount',1,'message','','is_anonymous',false,'purchased_at',now())
 )), 'CREDITED', 'TC-APP-R8-M1 공급자 확인 뒤 적립해 탈퇴 영구 보류를 해소한다');
 
 INSERT INTO public.payment(order_id,amount_krw,status,pg_customer_key)
@@ -100,7 +102,7 @@ SELECT is((SELECT operation_status FROM public.credit_purchase(
 )), 'VERIFYING', 'TC-APP-R8-M4 만료된 첫 검증도 공급자 조회 전에는 거절하지 않는다');
 SELECT is((SELECT operation_status FROM public.credit_purchase(
   'CREDIT','APPLE','10000000-0000-0000-0000-000000000042',
-  jsonb_build_object('verified_member_id','00000000-0000-0000-0000-000000000243','account_binding','20000000-0000-0000-0000-000000000042','request_key','round8-expired-apple1','provider_transaction_id','round8-m4-tx','environment','SANDBOX','product_id','haenael.cheer.clover.1','currency','KRW','gross_amount_minor',1200,'clover_amount',1,'message','','is_anonymous',false,'purchased_at',now())
+  jsonb_build_object('verified_member_id','00000000-0000-0000-0000-000000000243','account_binding','20000000-0000-0000-0000-000000000042','request_key','round8-expired-apple1','provider_transaction_id','round8-m4-tx','environment','PRODUCTION','product_id','haenael.cheer.clover.1','currency','KRW','gross_amount_minor',1200,'clover_amount',1,'message','','is_anonymous',false,'purchased_at',now())
 )), 'CREDITED', 'TC-APP-R8-M4 공급자가 확인한 만료 거래는 한 번만 적립한다');
 
 INSERT INTO public.payment(order_id,amount_krw,status,pg_customer_key,created_at)

@@ -30,7 +30,11 @@ INSERT INTO public.goal(member_id, slug, title, due_date)
 VALUES ('00000000-0000-0000-0000-000000000072', 'app-channel-test', '앱 채널 테스트', current_date + 30)
 RETURNING id AS app_goal_id \gset
 
-UPDATE public.app_channel_release_gate SET sandbox_enabled = true WHERE channel = 'APPLE';
+-- This case asserts real balance and maturity, so it is a production purchase.
+-- Sandbox reviewer purchases are isolated by store_purchase_resolution_round13.
+UPDATE public.app_channel_release_gate
+SET sandbox_enabled = true, production_enabled = true, approval_reference = 'test-production-credit'
+WHERE channel = 'APPLE';
 
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.role', 'authenticated', true);
@@ -70,7 +74,7 @@ SELECT * FROM public.credit_purchase(
     'account_binding',:'purchase_account_binding',
     'request_key','app-request-0001',
     'provider_transaction_id','sandbox-transaction-0001',
-    'environment','SANDBOX',
+    'environment','PRODUCTION',
     'product_id','haenael.cheer.clover.3',
     'currency','KRW',
     'gross_amount_minor',3600,
@@ -96,7 +100,7 @@ SELECT is((SELECT is_replay FROM public.credit_purchase(
     'account_binding',:'purchase_account_binding',
     'request_key','app-request-0001',
     'provider_transaction_id','sandbox-transaction-0001',
-    'environment','SANDBOX',
+    'environment','PRODUCTION',
     'product_id','haenael.cheer.clover.3',
     'currency','KRW',
     'gross_amount_minor',3600,

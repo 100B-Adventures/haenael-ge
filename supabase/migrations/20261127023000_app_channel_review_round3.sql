@@ -76,7 +76,7 @@ BEGIN
 
   -- A provider-confirmed payment that was never credited has no clover to
   -- reverse. Complete only its payment, verification, and refund records.
-  IF v_purchase.cheer_id IS NULL THEN
+  IF v_purchase.cheer_id IS NULL OR v_purchase.environment = 'SANDBOX' THEN
     v_result_status := CASE
       WHEN v_total_refunded_clover = v_purchase.clover_amount THEN 'REFUNDED'
       ELSE 'REFUND_PENDING'
@@ -105,10 +105,12 @@ BEGIN
           THEN COALESCE(refund_case.completed_at, now()) ELSE refund_case.completed_at END,
         updated_at = now()
     WHERE refund_case.purchase_id = v_purchase.id;
-    UPDATE public.purchase_credit_operation
-    SET status = v_result_status,
-        settled_at = COALESCE(settled_at, now()), updated_at = now()
-    WHERE store_intent_id = v_purchase.intent_id;
+    IF v_purchase.environment <> 'SANDBOX' THEN
+      UPDATE public.purchase_credit_operation
+      SET status = v_result_status,
+          settled_at = COALESCE(settled_at, now()), updated_at = now()
+      WHERE store_intent_id = v_purchase.intent_id;
+    END IF;
     RETURN QUERY SELECT v_purchase.id, v_result_status, 0, 0, false;
     RETURN;
   END IF;

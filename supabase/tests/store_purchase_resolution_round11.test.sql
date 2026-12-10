@@ -46,7 +46,9 @@ UPDATE public.clover_balance SET clover_count=0 WHERE member_id IN (
   '11000000-0000-0000-0000-000000000006',
   '11000000-0000-0000-0000-000000000009'
 );
-UPDATE public.app_channel_release_gate SET sandbox_enabled=true
+-- Round 11 invariants include real credit and refund recovery; reviewer sandbox isolation is round 13.
+UPDATE public.app_channel_release_gate
+SET sandbox_enabled=true, production_enabled=true, approval_reference='test-production-credit'
 WHERE channel IN ('APPLE','GOOGLE_PLAY','TOSS_IAP');
 
 INSERT INTO public.store_purchase_intent(
@@ -80,7 +82,7 @@ CREATE TEMP TABLE r11_active AS SELECT * FROM public.resolve_verified_store_purc
     'verified_member_id','11000000-0000-0000-0000-000000000001',
     'account_binding','11200000-0000-0000-0000-000000000001',
     'request_key','r11-active-0001','provider_transaction_id','r11-apple-paid-0001',
-    'environment','SANDBOX','product_id','haenael.cheer.clover.1','currency','KRW',
+    'environment','PRODUCTION','product_id','haenael.cheer.clover.1','currency','KRW',
     'gross_amount_minor',1200,'clover_amount',1,'message','늦은 정상 결제',
     'is_anonymous',false,'purchased_at',now()
   ));
@@ -99,7 +101,7 @@ CREATE TEMP TABLE r11_closed AS SELECT * FROM public.resolve_verified_store_purc
     'verified_member_id','11000000-0000-0000-0000-000000000003',
     'account_binding','11200000-0000-0000-0000-000000000002',
     'request_key','r11-closed-0001','provider_transaction_id','r11-google-paid-0001',
-    'environment','SANDBOX','product_id','haenael.cheer.clover.1','currency','KRW',
+    'environment','PRODUCTION','product_id','haenael.cheer.clover.1','currency','KRW',
     'gross_amount_minor',1200,'clover_amount',1,'purchased_at',now()
   ));
 SELECT is((SELECT operation_status FROM r11_closed),'REFUND_PENDING',
@@ -113,7 +115,7 @@ SELECT * FROM public.resolve_verified_store_purchase(
     'verified_member_id','11000000-0000-0000-0000-000000000003',
     'account_binding','11200000-0000-0000-0000-000000000002',
     'request_key','r11-closed-0001','provider_transaction_id','r11-google-paid-0001',
-    'environment','SANDBOX','product_id','haenael.cheer.clover.1','currency','KRW',
+    'environment','PRODUCTION','product_id','haenael.cheer.clover.1','currency','KRW',
     'gross_amount_minor',1200,'clover_amount',1,'purchased_at',now()
   ));
 SELECT is((SELECT count(*)::integer FROM public.store_refund_case
@@ -125,7 +127,7 @@ CREATE TEMP TABLE r11_deleted AS SELECT * FROM public.resolve_verified_store_pur
     'verified_member_id','11000000-0000-0000-0000-000000000005',
     'account_binding','11200000-0000-0000-0000-000000000003',
     'request_key','r11-delete-0001','provider_transaction_id','r11-toss-paid-000001',
-    'environment','SANDBOX','product_id','haenael.cheer.clover.1','currency','KRW',
+    'environment','PRODUCTION','product_id','haenael.cheer.clover.1','currency','KRW',
     'gross_amount_minor',1200,'clover_amount',1,'purchased_at',now()
   ));
 SELECT is((SELECT operation_status FROM r11_deleted),'REFUND_PENDING',
@@ -139,7 +141,7 @@ CREATE TEMP TABLE r11_refunded AS SELECT * FROM public.resolve_verified_store_pu
     'verified_member_id','11000000-0000-0000-0000-000000000001',
     'account_binding','11200000-0000-0000-0000-000000000005',
     'request_key','r11-refunded-001','provider_transaction_id','r11-toss-refunded-001',
-    'environment','SANDBOX','product_id','haenael.cheer.clover.1','currency','KRW',
+    'environment','PRODUCTION','product_id','haenael.cheer.clover.1','currency','KRW',
     'gross_amount_minor',1200,'clover_amount',1,'purchased_at',now(),
     'provider_refunded',true
   ));

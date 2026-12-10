@@ -227,6 +227,10 @@ DECLARE
   v_reason text;
   v_eligible boolean;
   v_available_at timestamptz;
+  v_supporter uuid;
+  v_recipient uuid;
+  v_first uuid;
+  v_second uuid;
 BEGIN
   IF auth.role() IS DISTINCT FROM 'service_role' AND current_user IS DISTINCT FROM 'service_role' THEN
     RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
@@ -236,28 +240,48 @@ BEGIN
   END IF;
   BEGIN
     SELECT * INTO v_intent FROM public.store_purchase_intent
-    WHERE id = p_reference::uuid FOR UPDATE;
+    WHERE id = p_reference::uuid;
   EXCEPTION WHEN invalid_text_representation THEN
     RAISE EXCEPTION 'purchase_intent_invalid' USING ERRCODE = '22023';
   END;
   IF v_intent.id IS NULL OR v_intent.provider <> p_channel THEN
     RAISE EXCEPTION 'purchase_intent_invalid' USING ERRCODE = '22023';
   END IF;
+  SELECT * INTO v_goal FROM public.goal WHERE id = v_intent.goal_id;
+  v_supporter := v_intent.supporter_member_id;
+  v_recipient := v_goal.member_id;
+  IF v_supporter IS NULL OR v_supporter = v_recipient THEN
+    v_first := v_recipient;
+    v_second := NULL;
+  ELSIF v_supporter::text < v_recipient::text THEN
+    v_first := v_supporter;
+    v_second := v_recipient;
+  ELSE
+    v_first := v_recipient;
+    v_second := v_supporter;
+  END IF;
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('member_settlement:' || v_first::text, 0)
+  );
+  IF v_second IS NOT NULL THEN
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+      pg_catalog.hashtextextended('member_settlement:' || v_second::text, 0)
+    );
+  END IF;
+
+  SELECT * INTO v_intent FROM public.store_purchase_intent
+  WHERE id = p_reference::uuid FOR UPDATE;
   SELECT * INTO v_goal FROM public.goal WHERE id = v_intent.goal_id FOR UPDATE;
+  IF v_intent.id IS NULL OR v_intent.provider <> p_channel
+     OR v_intent.supporter_member_id IS DISTINCT FROM v_supporter
+     OR v_goal.member_id IS DISTINCT FROM v_recipient THEN
+    RAISE EXCEPTION 'purchase_intent_invalid' USING ERRCODE = '22023';
+  END IF;
   IF NULLIF(p_payload->>'verified_member_id', '')::uuid IS DISTINCT FROM v_intent.supporter_member_id
      OR NULLIF(p_payload->>'account_binding', '')::uuid IS DISTINCT FROM v_intent.account_binding
      OR COALESCE(p_payload->>'request_key', '') <> v_intent.request_key
      OR NULLIF(p_payload->>'provider_transaction_id', '') IS NULL THEN
     RAISE EXCEPTION 'transaction_owner_mismatch' USING ERRCODE = '23514';
-  END IF;
-
-  PERFORM pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended('member_settlement:' || v_intent.supporter_member_id::text, 0)
-  );
-  IF v_goal.member_id IS DISTINCT FROM v_intent.supporter_member_id THEN
-    PERFORM pg_catalog.pg_advisory_xact_lock(
-      pg_catalog.hashtextextended('member_settlement:' || v_goal.member_id::text, 0)
-    );
   END IF;
 
   SELECT * INTO v_purchase FROM public.store_purchase
@@ -271,8 +295,11 @@ BEGIN
       RAISE EXCEPTION 'transaction_binding_mismatch' USING ERRCODE = '23505';
     END IF;
     IF v_purchase.status = 'CREDITED' THEN
-      SELECT maturity.available_at INTO v_available_at
-      FROM public.clover_maturity AS maturity WHERE maturity.purchase_id = v_purchase.id;
+      SELECT COALESCE(
+        (SELECT maturity.available_at FROM public.clover_maturity AS maturity
+         WHERE maturity.purchase_id = v_purchase.id),
+        v_purchase.purchased_at
+      ) INTO v_available_at;
       RETURN QUERY SELECT 'CREDITED', v_purchase.id, v_purchase.cheer_id,
         v_goal.member_id, v_purchase.clover_amount, v_available_at, true,
         NULL::text, v_goal.title, NULL::text;
@@ -328,11 +355,12 @@ BEGIN
       WHERE deletion_job.member_id IN (v_intent.supporter_member_id, v_goal.member_id)
         AND deletion_job.status IN ('EXTERNAL_REVOKED', 'DATA_DELETED', 'AUTH_DELETED')
     )
-    AND EXISTS (
-      SELECT 1 FROM public.app_channel_release_gate AS gate
-      WHERE gate.channel = p_channel
-        AND CASE WHEN p_payload->>'environment' = 'SANDBOX'
-          THEN gate.sandbox_enabled ELSE gate.production_enabled END
+    AND (
+      p_payload->>'environment' = 'SANDBOX'
+      OR EXISTS (
+        SELECT 1 FROM public.app_channel_release_gate AS gate
+        WHERE gate.channel = p_channel AND gate.production_enabled
+      )
     );
 
   IF v_eligible THEN
@@ -365,11 +393,9 @@ BEGIN
       WHERE deleted_member.id IN (v_intent.supporter_member_id, v_goal.member_id)
         AND deleted_member.deleted_at IS NOT NULL
     ) THEN 'ACCOUNT_DELETION'
-    WHEN NOT EXISTS (
+    WHEN p_payload->>'environment' <> 'SANDBOX' AND NOT EXISTS (
       SELECT 1 FROM public.app_channel_release_gate AS gate
-      WHERE gate.channel = p_channel
-        AND CASE WHEN p_payload->>'environment' = 'SANDBOX'
-          THEN gate.sandbox_enabled ELSE gate.production_enabled END
+      WHERE gate.channel = p_channel AND gate.production_enabled
     ) THEN 'CHANNEL_DISABLED'
     ELSE 'GOAL_UNAVAILABLE'
   END;

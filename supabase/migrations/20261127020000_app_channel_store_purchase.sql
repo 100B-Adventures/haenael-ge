@@ -353,13 +353,15 @@ BEGIN
       RAISE EXCEPTION 'transaction_binding_mismatch' USING ERRCODE = '23505';
     END IF;
     RETURN QUERY SELECT v_existing.id, v_existing.cheer_id, v_existing.clover_amount,
-      (SELECT cm.available_at FROM public.clover_maturity AS cm WHERE cm.purchase_id = v_existing.id), true;
+      COALESCE(
+        (SELECT cm.available_at FROM public.clover_maturity AS cm WHERE cm.purchase_id = v_existing.id),
+        v_existing.purchased_at
+      ), true;
     RETURN;
   END IF;
-  IF NOT EXISTS (
+  IF p_environment = 'PRODUCTION' AND NOT EXISTS (
     SELECT 1 FROM public.app_channel_release_gate AS gate
-    WHERE gate.channel = p_provider
-      AND CASE WHEN p_environment = 'SANDBOX' THEN gate.sandbox_enabled ELSE gate.production_enabled END
+    WHERE gate.channel = p_provider AND gate.production_enabled
   ) THEN
     RAISE EXCEPTION 'channel_release_disabled' USING ERRCODE = '55000';
   END IF;
@@ -415,22 +417,26 @@ BEGIN
   INSERT INTO public.social_cheer_member_attribution(cheer_id, supporter_member_id)
   VALUES (v_cheer_id, v_intent.supporter_member_id);
 
-  PERFORM pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended('cashout_member:' || v_goal.member_id::text, 0)
-  );
-  INSERT INTO public.clover_balance(member_id, clover_count)
-  VALUES (v_goal.member_id, 0)
-  ON CONFLICT (member_id) DO NOTHING;
-  SELECT clover_count INTO v_balance FROM public.clover_balance
-  WHERE member_id = v_goal.member_id FOR UPDATE;
-  v_balance := COALESCE(v_balance, 0) + p_clover_amount;
+  IF p_environment = 'PRODUCTION' THEN
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+      pg_catalog.hashtextextended('cashout_member:' || v_goal.member_id::text, 0)
+    );
+    INSERT INTO public.clover_balance(member_id, clover_count)
+    VALUES (v_goal.member_id, 0)
+    ON CONFLICT (member_id) DO NOTHING;
+    SELECT clover_count INTO v_balance FROM public.clover_balance
+    WHERE member_id = v_goal.member_id FOR UPDATE;
+    v_balance := COALESCE(v_balance, 0) + p_clover_amount;
 
-  INSERT INTO public.clover_ledger(member_id, entry_type, clover_delta, ref_type, ref_id, balance_after)
-  VALUES (v_goal.member_id, 'EARN', p_clover_amount, 'store_purchase', v_purchase_id, v_balance);
+    INSERT INTO public.clover_ledger(member_id, entry_type, clover_delta, ref_type, ref_id, balance_after)
+    VALUES (v_goal.member_id, 'EARN', p_clover_amount, 'store_purchase', v_purchase_id, v_balance);
 
-  v_available_at := p_purchased_at + interval '30 days';
-  INSERT INTO public.clover_maturity(purchase_id, member_id, clover_amount, available_at)
-  VALUES (v_purchase_id, v_goal.member_id, p_clover_amount, v_available_at);
+    v_available_at := p_purchased_at + interval '30 days';
+    INSERT INTO public.clover_maturity(purchase_id, member_id, clover_amount, available_at)
+    VALUES (v_purchase_id, v_goal.member_id, p_clover_amount, v_available_at);
+  ELSE
+    v_available_at := p_purchased_at;
+  END IF;
 
   UPDATE public.cheer SET status = 'CONFIRMED' WHERE id = v_cheer_id;
   UPDATE public.store_purchase

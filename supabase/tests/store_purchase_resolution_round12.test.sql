@@ -27,8 +27,10 @@ INSERT INTO public.goal(member_id,slug,title,due_date,status) VALUES
   ('12000000-0000-0000-0000-000000000008','r12-start-active','구매 시작 활성 목표',current_date-3,'ACTIVE'),
   ('12000000-0000-0000-0000-000000000008','r12-start-closed','구매 시작 마감 목표',current_date+3,'CLOSED');
 
+-- Round 12 verifies real credit and a production-channel shutdown refund path.
 UPDATE public.app_channel_release_gate
-SET sandbox_enabled=true WHERE channel IN ('APPLE','GOOGLE_PLAY');
+SET sandbox_enabled=true, production_enabled=true, approval_reference='test-production-credit'
+WHERE channel IN ('APPLE','GOOGLE_PLAY');
 INSERT INTO public.account_deletion_job(member_id,status,blocked_reason)
 VALUES ('12000000-0000-0000-0000-000000000004','BLOCKED_PENDING_PAYMENT','account_settlement_pending');
 UPDATE public.clover_balance SET clover_count=3
@@ -59,7 +61,7 @@ CREATE TEMP TABLE r12_expired AS SELECT * FROM public.resolve_verified_store_pur
     'verified_member_id','12000000-0000-0000-0000-000000000001',
     'account_binding','12200000-0000-0000-0000-000000000001',
     'request_key','r12-expired-0001','provider_transaction_id','r12-apple-paid-0001',
-    'environment','SANDBOX','product_id','haenael.cheer.clover.1','currency','KRW',
+    'environment','PRODUCTION','product_id','haenael.cheer.clover.1','currency','KRW',
     'gross_amount_minor',1200,'clover_amount',1,'purchased_at',now()
   ));
 SELECT is((SELECT operation_status FROM r12_expired),'CREDITED',
@@ -74,7 +76,7 @@ CREATE TEMP TABLE r12_blocked AS SELECT * FROM public.resolve_verified_store_pur
     'verified_member_id','12000000-0000-0000-0000-000000000003',
     'account_binding','12200000-0000-0000-0000-000000000002',
     'request_key','r12-blocked-0001','provider_transaction_id','r12-apple-paid-0002',
-    'environment','SANDBOX','product_id','haenael.cheer.clover.1','currency','KRW',
+    'environment','PRODUCTION','product_id','haenael.cheer.clover.1','currency','KRW',
     'gross_amount_minor',1200,'clover_amount',1,'purchased_at',now()
   ));
 SELECT is((SELECT operation_status FROM r12_blocked),'CREDITED',
@@ -115,14 +117,14 @@ SELECT throws_ok(
 RESET ROLE;
 SET LOCAL ROLE service_role;
 SELECT set_config('request.jwt.claim.role','service_role',true);
-UPDATE public.app_channel_release_gate SET sandbox_enabled=false
+UPDATE public.app_channel_release_gate SET production_enabled=false
 WHERE channel='GOOGLE_PLAY';
 CREATE TEMP TABLE r12_refund AS SELECT * FROM public.resolve_verified_store_purchase(
   'GOOGLE_PLAY','12100000-0000-0000-0000-000000000003',jsonb_build_object(
     'verified_member_id','12000000-0000-0000-0000-000000000005',
     'account_binding','12200000-0000-0000-0000-000000000003',
     'request_key','r12-refund-00001','provider_transaction_id','r12-google-paid-001',
-    'environment','SANDBOX','product_id','haenael.cheer.clover.1','currency','KRW',
+    'environment','PRODUCTION','product_id','haenael.cheer.clover.1','currency','KRW',
     'gross_amount_minor',1200,'clover_amount',1,'purchased_at',now()
   ));
 SELECT is((SELECT operation_status FROM r12_refund),'REFUND_PENDING',

@@ -24,7 +24,9 @@ UPDATE public.clover_balance SET clover_count=0 WHERE member_id IN (
   '00000000-0000-0000-0000-000000000254',
   '00000000-0000-0000-0000-000000000255'
 );
-UPDATE public.app_channel_release_gate SET sandbox_enabled=true
+-- Retry cases assert a real earning ledger, so use production purchase semantics.
+UPDATE public.app_channel_release_gate
+SET sandbox_enabled=true, production_enabled=true, approval_reference='test-production-credit'
 WHERE channel IN ('APPLE','GOOGLE_PLAY');
 
 INSERT INTO public.store_purchase_intent(
@@ -86,7 +88,7 @@ SELECT is((SELECT operation_status FROM public.credit_purchase(
     'account_binding','20000000-0000-0000-0000-000000000021',
     'request_key','round10-late-00001',
     'provider_transaction_id','round10-apple-transaction-0001',
-    'environment','SANDBOX','product_id','haenael.cheer.clover.1',
+    'environment','PRODUCTION','product_id','haenael.cheer.clover.1',
     'currency','KRW','gross_amount_minor',1200,'clover_amount',1,
     'message','늦은 거래 적립','is_anonymous',false,'purchased_at',now()
   ),NULL
@@ -141,7 +143,7 @@ SELECT is((SELECT operation_status FROM public.credit_purchase(
     'account_binding','20000000-0000-0000-0000-000000000023',
     'request_key','round10-retry-0001',
     'provider_transaction_id','round10-google-token-0001',
-    'environment','SANDBOX','product_id','haenael.cheer.clover.1',
+    'environment','PRODUCTION','product_id','haenael.cheer.clover.1',
     'currency','KRW','gross_amount_minor',1200,'clover_amount',1,
     'message','재시도 적립','is_anonymous',false,'purchased_at',now()
   ),NULL
@@ -153,7 +155,7 @@ SELECT is((SELECT operation_status FROM public.credit_purchase(
     'account_binding','20000000-0000-0000-0000-000000000023',
     'request_key','round10-retry-0001',
     'provider_transaction_id','round10-google-token-0001',
-    'environment','SANDBOX','product_id','haenael.cheer.clover.1',
+    'environment','PRODUCTION','product_id','haenael.cheer.clover.1',
     'currency','KRW','gross_amount_minor',1200,'clover_amount',1,
     'message','재시도 적립','is_anonymous',false,'purchased_at',now()
   ),NULL

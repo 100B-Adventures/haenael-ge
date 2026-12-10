@@ -19,8 +19,9 @@ INSERT INTO public.goal(member_id, slug, title, due_date)
 VALUES ('00000000-0000-0000-0000-000000000082', 'app-review-fixes', '앱 리뷰 수정 시험', current_date + 30)
 RETURNING id AS review_goal_id \gset
 
+-- Refund recovery in this file starts from a real credited balance, not a reviewer sandbox grant.
 UPDATE public.app_channel_release_gate
-SET sandbox_enabled = true
+SET sandbox_enabled = true, production_enabled = true, approval_reference = 'test-production-credit'
 WHERE channel IN ('APPLE', 'GOOGLE_PLAY');
 
 SET LOCAL ROLE authenticated;
@@ -70,7 +71,7 @@ SELECT * FROM public.credit_purchase(
     'account_binding',:'review_intent_account_binding',
     'request_key','review-request-0001',
     'provider_transaction_id','review-apple-transaction-0001',
-    'environment','SANDBOX',
+    'environment','PRODUCTION',
     'product_id','haenael.cheer.clover.10',
     'currency','KRW',
     'gross_amount_minor',12000,

@@ -279,9 +279,11 @@ BEGIN
     END IF;
     SELECT * INTO v_existing_purchase FROM public.store_purchase
     WHERE intent_id = v_intent.id;
-    SELECT maturity.available_at INTO v_existing_available_at
-    FROM public.clover_maturity AS maturity
-    WHERE maturity.purchase_id = v_existing_purchase.id;
+      SELECT COALESCE(
+        (SELECT maturity.available_at FROM public.clover_maturity AS maturity
+         WHERE maturity.purchase_id = v_existing_purchase.id),
+        v_existing_purchase.purchased_at
+      ) INTO v_existing_available_at;
     IF p_channel = 'GOOGLE_ALTERNATIVE' THEN
       SELECT external_transaction.report_status INTO v_existing_report_status
       FROM public.google_external_transaction AS external_transaction

@@ -62,7 +62,10 @@ UPDATE public.clover_balance SET clover_count=0 WHERE member_id IN (
   '00000000-0000-0000-0000-000000000233',
   '00000000-0000-0000-0000-000000000234'
 );
-UPDATE public.app_channel_release_gate SET sandbox_enabled=true WHERE channel='APPLE';
+-- Idempotency assertions count real earning ledger rows; sandbox has a separate no-cashout contract.
+UPDATE public.app_channel_release_gate
+SET sandbox_enabled=true, production_enabled=true, approval_reference='test-production-credit'
+WHERE channel='APPLE';
 
 INSERT INTO public.store_purchase_intent(
   id,supporter_member_id,goal_id,provider,product_id,clover_amount,
@@ -106,7 +109,7 @@ SELECT * FROM public.credit_purchase(
     'account_binding','20000000-0000-0000-0000-000000000012',
     'request_key','round7-credit-00001',
     'provider_transaction_id','round7-apple-transaction-0001',
-    'environment','SANDBOX','product_id','haenael.cheer.clover.1',
+    'environment','PRODUCTION','product_id','haenael.cheer.clover.1',
     'currency','KRW','gross_amount_minor',1200,'clover_amount',1,
     'message','멱등 상태 시험','is_anonymous',false,'purchased_at',now()
   ),NULL
@@ -165,7 +168,7 @@ SELECT is((SELECT operation_status FROM public.credit_purchase(
     'account_binding','20000000-0000-0000-0000-000000000013',
     'request_key','round7-recovery-0001',
     'provider_transaction_id','round7-apple-transaction-0002',
-    'environment','SANDBOX','product_id','haenael.cheer.clover.1',
+    'environment','PRODUCTION','product_id','haenael.cheer.clover.1',
     'currency','KRW','gross_amount_minor',1200,'clover_amount',1,
     'message','복구 시험','is_anonymous',false,'purchased_at',now()
   ),NULL
