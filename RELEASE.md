@@ -1,3 +1,45 @@
+# 배포 런북: 앱 채널 후보 (2.4.5 기반)
+
+```yaml
+release: app-channels-on-2.4.5
+date: 2026-12-10
+status: build
+line: v2
+branch: feat/app-channels-on-245-20261205
+core_value: 결제 승인 뒤 적립 또는 환불로 반드시 종결
+android_alternative_payment: disabled (D-064 유지)
+deployment_order:
+  1_payment_lock:
+    action: PAYMENTS_ENABLED=false와 NEXT_PUBLIC_PAYMENTS_ENABLED=false를 먼저 반영하고 APPLE·GOOGLE_PLAY·TOSS_IAP·GOOGLE_ALTERNATIVE production gate를 모두 false로 유지한다.
+    verify: 신규 웹 주문과 앱 production 결제 시작이 payments_disabled/channel_release_disabled로 거절되고 기존 DONE 조회는 유지되는지 확인한다.
+    rollback: 이후 단계 실패 시 잠금을 유지한다. 배포를 포기할 때만 직전 운영 함수·웹 버전을 복구한 뒤 기존 웹 결제 플래그만 원래 값으로 되돌린다.
+  2_migrations:
+    action: 20261127020000~20261127029000을 timestamp 순서로 적용한다.
+    verify: provider_verified_at 컬럼, credit_purchase의 PROVIDER_VERIFIED 동작, confirm_cheer_payment service_role EXECUTE 호환 권한을 읽기 전용으로 확인한다.
+    rollback: 결제 잠금을 유지하고 역마이그레이션 대신 버전 관리된 순방향 교정 migration을 적용한다. 결제·원장 행을 수동 삭제하지 않는다.
+  3_edge_functions:
+    action: 앱 채널 함수와 credit_purchase를 쓰는 toss-confirm·toss-webhook을 함께 배포한다.
+    verify: 채널별 환경 관문(app-apple/app-google/app-toss)을 통과시키고 sandbox에서 503→재시도·PENDING→PURCHASED·중복 요청의 단일 적립을 확인한다.
+    rollback: 결제 잠금을 유지한 채 Edge Functions를 직전 운영 번들로 되돌린다. migration-first 호환 권한 때문에 기존 toss-confirm은 계속 confirm_cheer_payment를 호출할 수 있다.
+  4_web:
+    action: 같은 커밋의 웹을 배포한다.
+    verify: health의 버전과 source SHA, 결제 잠금 문구, 기존 DONE 영수증 재조회가 정상인지 확인한다.
+    rollback: Vercel을 직전 운영 배포로 promote하고 결제 잠금을 유지한다.
+  5_payment_unlock:
+    action: 웹 결제를 먼저 열고 관찰한 뒤 승인된 앱 채널만 하나씩 production gate를 연다. Google 대체결제는 열지 않는다.
+    verify: 웹 1건과 열린 앱 채널별 1건이 승인→단일 적립→공급자 후처리까지 끝나고 RECOVERY_REQUIRED 미해소 건이 0인지 확인한다.
+    rollback: 이상 채널 gate와 웹 결제 플래그를 즉시 false로 되돌리고, 승인된 거래는 취소하거나 복구 큐로 종결한다.
+environment_gates:
+  web_without_apps: npm run qa:predeploy-production
+  apple_app: npm run qa:predeploy-app-apple
+  google_app: npm run qa:predeploy-app-google
+  toss_app: npm run qa:predeploy-app-toss
+  google_alternative: npm run qa:predeploy-app-google-alternative (D-064로 실행·활성화 금지)
+qa_gate:
+  approved: false
+  evidence: 표적 로컬 계약 시험만 실행; 전체 회귀·독립 QA·운영 배포 미검증
+```
+
 # 릴리스 후보 매니페스트: 해낼게 2.4.5
 
 ```yaml

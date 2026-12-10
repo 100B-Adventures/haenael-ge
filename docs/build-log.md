@@ -1,5 +1,16 @@
 # 해낼게 V2 소셜 바이럴 루프 build 로그
 
+## 2026-12-10 앱 채널 결제 정확성 10회차 수정
+
+- 스토어 확정 거절 종결 진입점은 `verify-store-purchase → creditFailureAction → credit_purchase(CANCELED)` 한 곳으로 모았다. Google·Apple·Toss IAP의 HTTP/거래 상태를 타입으로 보존하고 일시 오류·PENDING을 재시도 가능하게 유지한다.
+- DB는 `provider_verified_at`을 추가하고, 목표 주인을 막는 미확인 작업에는 intent 만료+24시간의 유한 임대를 적용한다. 결제자 작업은 만료시키지 않으며, 늦게 확인된 정상 거래는 `PROVIDER_VERIFIED → CREDIT`으로 적립한다.
+- 환경 계약은 웹 운영과 앱 채널 대상을 분리했다. Apple 로그인·탈퇴 값, Toss 로그인 mTLS, 각 스토어 결제·환불·reconcile 값은 앱 채널 검사에서만 필수다. `TOSS_ALTERNATIVE_MID`는 D-064로 꺼 둔 `app-google-alternative`에서만 필수다.
+- 배포는 결제 잠금→migration→Edge Functions→웹→결제 열기 순서다. migration이 먼저 들어가도 운영 main의 직접 RPC가 깨지지 않도록 `confirm_cheer_payment` 호환 권한을 임시 보존한다.
+- 취소된 웹 주문은 승인 전에 거절하고 DONE 웹훅이면 공급자 취소를 시도한다. 동시 새로고침의 재생 응답은 알림을 다시 보내지 않으며, Toss 조회 404는 `NOT_FOUND_PAYMENT`일 때만 종결한다. GlitchTip 릴리스는 배포 환경값을 쓰고 고정 2.4.5 문자열을 제거했다.
+- 표적 시험: Deno 34/34, Vitest 웹훅 9/9, pgTAP 기존 18/18+신규 15/15(각각 migration 적용과 함께 단일 트랜잭션에서 ROLLBACK), 환경 계약 기대 결과 10/10, 변경 Edge Deno check와 Node·JSON·diff check PASS. 로그는 `.goal/runs/app-channels-round10/`의 `deno-*.log`, `vitest-toss-webhook-direct.log`, `pgtap-round7-transaction.log`, `pgtap-round10-transaction.log`, `deploy-env-targets.log`, `*-check-*.log`다. 전체 회귀·운영 배포·실제 공급자 응답은 컨트롤러/독립 QA 몫으로 미검증이다.
+
+> STAMP: 2026-12-10 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=D-063·D-064, PRD AC-APP-01·09, 10회차 리뷰, Google Play Billing 공식 문서, 로컬 표적 시험 · 고민=미확인 공격성 작업은 유한하게 만들되 실제 결제는 탈퇴와 경합해도 적립 또는 복구 상태로 남겨야 한다.
+
 ## 2026-11-27 2.4.5 응원 문구 표시·GlitchTip
 
 - 운영 2.4.4 실측에서 390×664 응원 문구 bottom 538.9~548.6px가 고정 액션 top 482px 뒤에 가려진 것을 재현했다. 공개 목표 전용 CSS 모듈에서 커버·WHY·워드맵 예산을 8pt 계열로 축소해 전역 CSS를 늘리지 않았다.
