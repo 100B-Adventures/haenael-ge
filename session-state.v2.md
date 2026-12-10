@@ -155,6 +155,22 @@
 - 미검증: 친구 새 목표 앱 안 알림 운영 실발화(다음 회원 목표 생성 때 notification 표), 카톡 인앱 로그인·결제 실기기, 목표 등록 알림톡 자동 발송(실회원).
 - 회장 대기(이전부터): GA4 Consent Mode, "환불해"(주문 29), Vercel 프로젝트 haenael-ge-v2-hotfix 삭제.
 
+## [2026-12-10 22:48 KST] compact 마크 (auto)
+- 세션 cb474ce6 · 라인 v2 · 브랜치 session/core-20261015
+- 직전 커밋: 40528d9f docs(state): 2.4.7 live, app round 13 fix dispatched
+- compact 직전 컨텍스트: 350246 토큰
+- 마지막 회장 요청: 해
+- 직전에 고친 파일: r19.md r20.md csp247.md app12.md app13.md app14.md app15.md app16.md
+- ⚠ 이 줄 위로 서사를 세션이 직접 보강한다(훅은 기계가 아는 사실만 적는다).
+
+## [2026-12-10 22:26 KST] compact 마크 (auto)
+- 세션 cb474ce6 · 라인 v2 · 브랜치 session/core-20261015
+- 직전 커밋: 40528d9f docs(state): 2.4.7 live, app round 13 fix dispatched
+- compact 직전 컨텍스트: 337458 토큰
+- 마지막 회장 요청: 해
+- 직전에 고친 파일: session-state.v2.md r19.md r20.md csp247.md app12.md app13.md app14.md app15.md
+- ⚠ 이 줄 위로 서사를 세션이 직접 보강한다(훅은 기계가 아는 사실만 적는다).
+
 ## [2026-12-10 20:57 KST] compact 마크 (auto)
 - 세션 cb474ce6 · 라인 v2 · 브랜치 session/core-20261015
 - 직전 커밋: 060c84ed sync: claude-dev-workstation 에서 origin/session/core-20261015 병합
