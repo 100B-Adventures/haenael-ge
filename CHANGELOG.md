@@ -5,6 +5,18 @@
 
 <!-- 2026-11-21: 2.1.2~2.3.1 은 운영에 나갔는데 이 파일에 안 적혀 있었다. RELEASE.md 매니페스트에서 옮겨 적었다. -->
 
+## Unreleased: 2.4.7 GA4 수집 연결 복구 (2026-12-10, 운영 배포 아님)
+
+- 운영 2.4.6에서 GA4가 예비 수집 주소 `https://www.google.com`으로 보내는 요청이 CSP `connect-src`에 막히던 문제를 고쳤다. 화면·사용자 흐름·분석 거부 설정은 바꾸지 않았다.
+
+## Unreleased: 2.4.6 분석·광고 측정 기본 켜기 (2026-12-06, 운영 배포 아님)
+
+- 내부 표식 링크(PR #15): `?internal=1` 로 한 번 열면 그 브라우저에 `sj_internal` 표식을 남겨 GA4 이벤트에 `traffic_type=internal` 을 싣고, Clarity·Meta 픽셀은 싣지 않는다. 팀 휴대폰(LTE)은 IP 규칙으로 거를 수 없어 둔 장치다.
+- D-065: GA4·Microsoft Clarity·Meta 픽셀을 비로그인·로그인 모두 동의 조작 없이 기본으로 싣는다. 동의 배너는 계속 없다. 거부는 `/privacy` 의 "분석·광고 측정 끄기"로 하며, 끄면 GA4 consent denied·Clarity·픽셀 철회·쿠키 삭제 뒤 새로 고침한다. 로그인한 회원의 거부는 계정에 저장돼 다른 기기에서도 적용되고, 거부가 켜짐보다 우선한다. `/payment`·`/invite` 주소는 계속 측정하지 않는다.
+- Meta 픽셀: 페이지 이동마다 PageView, 가입 완료 때 CompleteRegistration 한 번. 폼 값 자동 전송(autoConfig)과 주소 이력 변경 때의 자동 PageView(pushState)를 꺼서 계좌·전화 입력값과 초대 토큰 주소가 Meta 로 가지 않게 했다.
+- 개인정보처리방침(시행일 2026-12-06): 수집 항목, 서비스 분석·광고 성과 측정 목적, Google·Microsoft·Meta 미국 이전과 거부 방법을 고지했다.
+- 배포 필수 환경값 2개 추가: `NEXT_PUBLIC_META_PIXEL_ID`, `NEXT_PUBLIC_CLARITY_ID`(Vercel Production). 비어 있으면 배포 전 계약 검사가 실패한다.
+
 ## Unreleased: 2.4.5 응원 문구 표시·오류 수집 (2026-11-27, 운영 배포 아님)
 
 - 360×640·390×664 첫 화면에서 응원 문구가 하단 고정 응원 버튼 위에 보이도록 공개 목표 커버·WHY·워드맵 여백을 작은 화면에만 맞춴 조정했다.

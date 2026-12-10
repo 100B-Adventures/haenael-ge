@@ -1,5 +1,22 @@
 # 해낼게 V2 소셜 바이럴 루프 build 로그
 
+## 2026-12-10 앱 채널 브랜치를 운영 2.4.7 위로 병합
+
+- `origin/main 7ee754d`를 rebase 없이 병합했다. 분석 구현과 시험, `web/src/app/layout.tsx`는 운영 2.4.7을 그대로 채택했고 자동 병합됐던 `GoogleConsentDefaults.tsx`는 제거했다. `https://www.google.com` CSP 허용과 `VERSION=2.4.7`도 보존했다.
+- 충돌은 `RELEASE.md`, `docs/구현현황.md`, `web/qa/contracts/deploy-env.contract.json`, `GoogleAnalytics.tsx`, `web/src/lib/analytics/index.ts` 5개였다. 앞의 두 문서는 앱 채널 이력과 2.4.7 이력을 모두 보존했고, 환경 계약은 앱 채널 구조에 `NEXT_PUBLIC_META_PIXEL_ID`와 `NEXT_PUBLIC_CLARITY_ID`를 추가했다. 분석 파일 2개는 main을 채택했다.
+- 환전 화면의 미승인 `기프티콘으로 받기 · 준비 중` 카드는 제거했다. main 대비 남은 화면 파일 차이는 아래 세 파일뿐이다.
+
+| main 대비 화면 파일 | 남은 차이 | 앱 채널 운영 비활성 때 회원에게 보이는 차이 |
+|---|---|---|
+| `web/src/app/(receiver)/cashout/page.tsx` | 앱 결제 지급 제한 수량과 다음 지급 가능일을 응답에서 읽어 화면 컴포넌트로 전달 | 0. 채널이 꺼져 정상 앱 결제 기록이 없으면 값은 `0`과 `null`이다 |
+| `web/src/components/cashout/CashoutPageView.tsx` | 지급 제한 수량이 0보다 클 때만 `앱 결제분 (30일 뒤 지급 가능)` 행 표시 | 0. 수량 0이면 DOM을 만들지 않으며 미승인 기프티콘 카드는 삭제했다 |
+| `web/src/lib/copy/generated/components-cashout-cashoutpageview.ts` | 위 조건부 행 문구 1개 보존 | 0. 조건부 행이 없으면 문구도 렌더되지 않는다 |
+
+- `node scripts/qa/check-deploy-env.mjs --static-only`는 환경변수 85개 전부 분류, 미분류 0으로 통과했다. 웹 단위·보안 타입 검사와 분석·CSP·환전 표적 Vitest 12파일 86건이 통과했다. 채널 비활성 값에 해당하는 환전 화면 시험 1건을 추가해 조건부 행과 기프티콘 카드가 모두 없는 것을 고정했다. 로그는 `.goal/runs/app-channels-main-247-merge/`다.
+- 전체 회귀, CI, 실제 운영 데이터와 브라우저 화면은 컨트롤러 검증 범위로 남겼다. 앱 결제 운영 설정은 D-064대로 비활성이고 자동 환불은 D-066대로 없다.
+
+> STAMP: 2026-12-10 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=D-060·D-064·D-065·D-066, 14회차 병합 조건, 16회차 PASS, origin/main 7ee754d, 로컬 타입·계약·단위 시험 · 고민=운영 분석 동작은 main과 완전히 같게 두면서 앱 결제 데이터가 실제로 생길 때만 필요한 환전 표시를 보존했다.
+
 ## 2026-12-10 앱 채널 결제 정확성 15회차 수정
 
 - 환불 처리 대기와 환불 완료 안내는 회원 ID와 구매 결과 ID에 묶어 기기 보안 저장소에 먼저 기록한다. 기록이 끝나면 복구 함수는 사용자 확인을 기다리지 않고 Apple 거래와 해당 구매 대기 항목을 종결한다.

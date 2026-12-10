@@ -3,12 +3,13 @@
 // 슬라이스 #1 scaffold: GA_MEASUREMENT_ID env 기반 초기화 + 이벤트 타입 정의.
 
 import { hasAnalyticsConsent } from "@/lib/analytics/consent";
+import { syncInternalMarker } from "@/lib/analytics/internal-marker";
 
 declare global {
   interface Window {
     gtag?: (
-      command: "config" | "consent" | "event" | "js",
-      targetIdOrEvent: string | Date,
+      command: "config" | "consent" | "event" | "js" | "set",
+      targetIdOrEvent: string | Date | Record<string, unknown>,
       params?: Record<string, unknown>,
     ) => void;
     dataLayer?: unknown[];
@@ -17,7 +18,7 @@ declare global {
   }
 }
 
-type GtagCommand = "config" | "consent" | "event" | "js";
+type GtagCommand = "config" | "consent" | "event" | "js" | "set";
 type GtagCall = [GtagCommand, string | Date, Record<string, unknown>?];
 
 /** 핵심 이벤트 (architecture §6 에서 확정) */
@@ -70,15 +71,8 @@ function callGtag(
   return true;
 }
 
-function callConsentAwarePageView(pagePath: string): boolean {
-  if (typeof window === "undefined" || !window.gtag || !window.haenaelGtagMeasurementId) return false;
-  window.gtag("event", "page_view", { page_path: sanitizePagePath(pagePath) });
-  return true;
-}
-
 export function trackPageView(pagePath: string): boolean {
   if (isSensitiveAnalyticsPath(pagePath)) return false;
-  if (!hasAnalyticsConsent()) return callConsentAwarePageView(pagePath);
   return callGtag("event", "page_view", { page_path: sanitizePagePath(pagePath) });
 }
 
@@ -90,7 +84,7 @@ export function trackEvent(
 }
 
 export function initGA(measurementId: string): boolean {
-  if (typeof window === "undefined" || !measurementId) return false;
+  if (typeof window === "undefined" || !hasAnalyticsConsent() || !measurementId) return false;
   if (window.gtag && window.haenaelGtagMeasurementId === measurementId) return true;
 
   const pending = window.haenaelGtagPending?.splice(0) ?? [];
@@ -107,14 +101,15 @@ export function initGA(measurementId: string): boolean {
   if (!gtag) return false;
 
   gtag("js", new Date());
-  if (hasAnalyticsConsent()) {
-    gtag("consent", "update", {
-      analytics_storage: "granted",
-      ad_storage: "granted",
-      ad_user_data: "granted",
-      ad_personalization: "granted",
-    });
-  }
+  gtag("consent", "update", {
+    analytics_storage: "granted",
+    ad_storage: "granted",
+    ad_user_data: "granted",
+    ad_personalization: "granted",
+  });
+  // 내부 표식은 config 앞 set 으로 싣는다(config 옵션의 traffic_type 은 collect 에 tt 가 안 실린다는 실측).
+  // 그래야 첫 page_view 부터 traffic_type=internal 이다.
+  if (syncInternalMarker()) gtag("set", { traffic_type: "internal" });
   gtag("config", measurementId, {
     send_page_view: false,
     cookie_domain: window.location.hostname,

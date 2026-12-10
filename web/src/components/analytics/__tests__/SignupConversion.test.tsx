@@ -55,9 +55,9 @@ it("안전한 URL로 이동하면 provider enqueue 성공 뒤 표식을 한 번 
   expect(trackSignUpConversionMock).toHaveBeenCalledWith("new-user");
 });
 
-it("동의 전에는 안전한 URL에서도 가입 표식을 보존한다", () => {
+it("거부한 사용자는 안전한 URL에서도 가입 표식을 보내지 않고 보존한다(D-065)", () => {
   pathnameState.value = "/friends";
-  consentState.value = null;
+  consentState.value = "denied";
   render(<SignupConversion />);
 
   expect(trackSignUpConversionMock).not.toHaveBeenCalled();

@@ -1,11 +1,13 @@
-# 배포 런북: 앱 채널 후보 (2.4.5 기반)
+# 배포 런북: 앱 채널 후보 (운영 2.4.7 기반)
 
 ```yaml
-release: app-channels-on-2.4.5
+release: app-channels-on-2.4.7
 date: 2026-12-10
 status: build
 line: v2
 branch: feat/app-channels-on-245-20261205
+parent_release: 2.4.7 (7ee754d, 운영 기준)
+version_bump: deferred (릴리스 확정 때 결정)
 core_value: 결제 승인 뒤 적립 또는 환불로 반드시 종결
 android_alternative_payment: disabled (D-064 유지)
 deployment_order:
@@ -42,6 +44,70 @@ environment_gates:
 qa_gate:
   approved: false
   evidence: 표적 로컬 계약 시험만 실행; 전체 회귀·독립 QA·운영 배포 미검증
+```
+
+# 릴리스 후보 매니페스트: 해낼게 2.4.7
+
+```yaml
+release: 2.4.7
+release_tag: 2.4.7+ga4-csp-fallback
+date: 2026-12-10
+status: build
+line: v2
+delivery: Vercel web
+deployment_order: 1) 병합 전 CI 전체 회귀 2) Vercel 웹 배포 3) 운영 헤드리스에서 www.google.com CSP 차단 0건과 GA4 수집 요청 확인
+canonical_url: https://haenael-ge.vercel.app
+parent_release: 2.4.6 (46a131d, 운영 기준)
+reason: 운영 2.4.6 헤드리스에서 GA4 예비 수집 주소 www.google.com 요청이 connect-src에 막힘. Google Tag Platform CSP 공식 안내도 이 주소를 connect-src 대상으로 명시
+public_note:
+  title: "방문 통계 연결을 바로잡았어요"
+  summary: "서비스 개선에 쓰는 방문 통계가 일부 환경에서 빠지지 않도록 연결을 고쳤어요. 화면과 사용 방법은 바뀌지 않아요."
+  notify: false
+  try_href: /privacy
+  feedback_href: /updates#feedback
+ships:
+  web: CSP connect-src에 GA4 예비 수집 주소 https://www.google.com 추가
+  edge_functions: none
+  migrations: none
+  env: none
+privacy: D-065와 기존 분석 거부 설정 유지. 새 측정 항목 없이 기존 GA4 수집 경로만 복구
+approval: D-065 유지
+CI: 컨트롤러가 전체 회귀 실행 예정
+qa_gate:
+  approved: false
+  evidence: builder CSP·릴리스 계약 20/20 PASS, TypeScript PASS, 공개 릴리스 노트 생성물 계약 PASS. 운영 실수신은 배포 뒤 미검증
+```
+
+# 릴리스 후보 매니페스트: 해낼게 2.4.6
+
+```yaml
+release: 2.4.6
+release_tag: 2.4.6+analytics-default-on
+date: 2026-12-06
+status: build
+line: v2
+delivery: Vercel web
+deployment_order: 1) Vercel Production 환경값 NEXT_PUBLIC_META_PIXEL_ID·NEXT_PUBLIC_CLARITY_ID 확인(컨트롤러 등록 완료) 2) 병합 전 CI 재실행 3) Vercel 웹 배포 4) 운영에서 Events Manager 테스트 이벤트로 PageView 1건·자동 고급 매칭 꺼짐 확인
+canonical_url: https://haenael-ge.vercel.app
+parent_release: 2.4.5 (c4c649a, 운영 2.4.5 기준)
+reason: 승인 근거 D-065(분석·광고 측정은 동의 없이 싣고 거부 수단을 둔다) · 독립 리뷰 재검 PASS 95e1b28. 광고 전환 집계를 위해 Meta 픽셀 추가, GA4 내부 표식 PR #15 포함
+public_note:
+  title: "방문 통계 수집과 끄는 방법이 바뀌었어요"
+  summary: "서비스 개선과 광고 성과를 확인하려고 방문 통계를 수집해요. 이름·전화번호·이메일은 보내지 않고, 개인정보처리방침의 분석·광고 측정 끄기에서 언제든 끌 수 있어요."
+  notify: false
+  try_href: /privacy
+  feedback_href: /updates#feedback
+ships:
+  web: GA4·Microsoft Clarity·Meta 픽셀 기본 켜짐(거부 시 미로드), 분석·광고 측정 끄기 설정, Meta 픽셀 autoConfig·pushState 자동 전송 차단, 내부 표식 링크(PR #15), 개인정보처리방침 개정(시행일 2026-12-06)
+  edge_functions: none
+  migrations: none
+  env: Vercel Production 필수 NEXT_PUBLIC_META_PIXEL_ID, NEXT_PUBLIC_CLARITY_ID
+privacy: 입력란 값·닉네임·전화·이메일은 전송하지 않음, /payment·/invite 주소는 측정하지 않음, 거부는 계정에 저장되고 켜짐보다 우선
+approval: D-065, 리뷰 95e1b28
+CI: 병합 전 재실행 예정
+qa_gate:
+  approved: false
+  evidence: 독립 코드리뷰 PASS(95e1b28). 외부 Meta·GA4·Clarity 실수신과 GA4 내부 트래픽 필터 활성 여부는 운영 배포 뒤 미검증
 ```
 
 # 릴리스 후보 매니페스트: 해낼게 2.4.5

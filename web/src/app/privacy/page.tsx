@@ -107,6 +107,8 @@ export default function PrivacyPage() {
           <strong>Google Analytics(GA4)</strong>{PRODUCT_COPY.TEXT_077}</li>
         <li>
           <strong>Microsoft Clarity</strong>{PRODUCT_COPY.TEXT_104}</li>
+        <li>
+          <strong>Meta 픽셀</strong>{PRODUCT_COPY.TEXT_118}</li>
       </ul>
       <p className="mb-4 leading-relaxed">{PRODUCT_COPY.TEXT_080}</p>
 
@@ -122,6 +124,10 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Microsoft Clarity</strong>{PRODUCT_COPY.TEXT_111}
+        </li>
+        <li>
+          <strong>Meta 픽셀</strong>{PRODUCT_COPY.TEXT_116}{" "}
+          <a className="legal-document-link underline" href="https://www.facebook.com/privacy/center/">{PRODUCT_COPY.TEXT_117}</a>.
         </li>
       </ul>
       <p className="mb-4 leading-relaxed">{PRODUCT_COPY.TEXT_115}</p>

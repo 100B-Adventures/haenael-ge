@@ -188,6 +188,14 @@
       "targets": ["vercel-production"],
       "features": ["analytics"]
     },
+    "NEXT_PUBLIC_META_PIXEL_ID": {
+      "targets": ["vercel-production"],
+      "features": ["analytics"]
+    },
+    "NEXT_PUBLIC_CLARITY_ID": {
+      "targets": ["vercel-production"],
+      "features": ["analytics"]
+    },
     "NEXT_PUBLIC_PAYMENTS_ENABLED": {
       "targets": ["vercel-production"],
       "features": ["payments"]
@@ -209,7 +217,6 @@
       "targets": ["vercel-production"],
       "features": ["feedback"]
     },
-
     "SUPABASE_URL": {
       "targets": ["supabase-production"],
       "features": ["core"]

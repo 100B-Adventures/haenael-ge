@@ -71,6 +71,7 @@ export function buildContentSecurityPolicy(
     "https://*.google-analytics.com",
     "https://*.analytics.google.com",
     "https://www.googletagmanager.com",
+    "https://www.google.com",
     "https://*.clarity.ms",
     "https://connect.facebook.net",
     "https://www.facebook.com",

@@ -9,6 +9,7 @@ import {
   trackLoginConversion,
   trackSignUpConversion,
 } from "@/lib/analytics/conversions";
+import { isAnalyticsAllowed } from "@/lib/analytics/consent";
 import { useAnalyticsConsent } from "@/lib/analytics/useAnalyticsConsent";
 
 function cookieValue(name: string): string | null {
@@ -29,7 +30,7 @@ export function SignupConversion() {
   useEffect(() => {
     // OAuth가 초대 URL로 복귀하면 토큰이 pathname에 남아 있다. 이 화면에서는 외부
     // 분석 스크립트를 시작하지 않고 표식을 보존해 다음 안전한 화면에서 처리한다.
-    if (consent !== "granted" || isSensitiveAnalyticsPath(pathname)) return;
+    if (!isAnalyticsAllowed(consent) || isSensitiveAnalyticsPath(pathname)) return;
     const signupMark = cookieValue(SIGNUP_MARK_COOKIE);
     if (signupMark) {
       void trackSignUpConversion(signupMark).then((sent) => {

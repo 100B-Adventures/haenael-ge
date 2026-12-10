@@ -164,25 +164,6 @@ export function CashoutPageView({
               <p className="mt-2 text-[length:var(--text-meta-micro)]! leading-relaxed text-muted-foreground">{PRODUCT_COPY.TEXT_021}</p>
             </div>
 
-            <section
-              className="mb-4 rounded-md border border-border bg-card p-4 sm:p-6"
-              data-testid="gift-exchange-card"
-              aria-labelledby="gift-exchange-title"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 id="gift-exchange-title" className="text-sm font-extrabold text-foreground">
-                    {PRODUCT_COPY.TEXT_024}
-                  </h2>
-                  <p className="mt-1 text-[length:var(--text-label-small)]! leading-relaxed text-muted-foreground">
-                    {PRODUCT_COPY.TEXT_025}
-                  </p>
-                </div>
-                <span className="rounded-full bg-muted px-3 py-1 text-[length:var(--text-meta-micro)]! font-bold text-muted-foreground">
-                  {PRODUCT_COPY.TEXT_026}
-                </span>
-              </div>
-            </section>
           </section>
         )}
 

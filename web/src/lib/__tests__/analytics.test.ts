@@ -30,26 +30,13 @@ describe("GA4 page path privacy", () => {
     expect(gtag).not.toHaveBeenCalled();
   });
 
-  it("분석 동의 전에는 일반 경로 event도 보내거나 queue하지 않는다", () => {
-    window.localStorage.removeItem(ANALYTICS_CONSENT_KEY);
+  it("분석을 거부한 브라우저는 일반 경로 event도 보내거나 queue하지 않는다(D-065)", () => {
+    window.localStorage.setItem(ANALYTICS_CONSENT_KEY, "denied");
     window.gtag = undefined;
     window.dataLayer = undefined;
 
     expect(trackEvent("goal_created")).toBe(false);
     expect(window.dataLayer).toBeUndefined();
-  });
-
-  it("CN-02 동의 선택 전에도 denied 기본값 아래 GA 태그를 초기화해 cookieless 측정을 준비한다", () => {
-    window.localStorage.removeItem(ANALYTICS_CONSENT_KEY);
-
-    expect(initGA("G-TEST123")).toBe(true);
-
-    const calls = window.dataLayer!.map((entry) => Array.from(entry as IArguments));
-    expect(calls.map((call) => call[0])).toEqual(["js", "config"]);
-    expect(calls[1]).toEqual(["config", "G-TEST123", {
-      send_page_view: false,
-      cookie_domain: "localhost",
-    }]);
   });
 
   it("민감 경로 판정은 하위 경로만 막고 유사 접두어는 허용한다", () => {

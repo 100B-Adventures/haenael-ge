@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { trackEvent } from "@/lib/analytics";
 import { trackPurchaseConversion } from "@/lib/analytics/conversions";
+import { isAnalyticsAllowed } from "@/lib/analytics/consent";
 import { useAnalyticsConsent } from "@/lib/analytics/useAnalyticsConsent";
 
 export type ConversionLease = {
@@ -90,7 +91,7 @@ export function PurchaseConversion({
   );
 
   useEffect(() => {
-    if (consent !== "granted") return;
+    if (!isAnalyticsAllowed(consent)) return;
 
     const deliver = async () => {
       let lease = initialLease;

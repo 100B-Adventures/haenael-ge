@@ -34,8 +34,8 @@ function cashoutClient(failingDependency?: string) {
           total_balance: 11,
           welcome_amount: 3,
           payable_amount: 5,
-          maturity_locked_amount: 3,
-          next_maturity_at: "2026-12-18T00:00:00Z",
+          maturity_locked_amount: failingDependency === "maturity_zero" ? 0 : 3,
+          next_maturity_at: failingDependency === "maturity_zero" ? null : "2026-12-18T00:00:00Z",
           min_cashout_clover: 30,
           reached_threshold: false,
         }],
@@ -91,8 +91,8 @@ describe("/cashout 미달 상태", () => {
       expect(screen.getByTestId("cashout-breakdown-table")).toBeInTheDocument();
       expect(screen.getByTestId("cashout-net-preview")).toBeInTheDocument();
       expect(screen.getByTestId("breakdown-maturity-lock")).toHaveTextContent("3개");
-      expect(screen.getByTestId("gift-exchange-card")).toHaveTextContent("기프티콘으로 받기");
-      expect(screen.getByTestId("gift-exchange-card")).toHaveTextContent("준비 중");
+      expect(screen.queryByTestId("gift-exchange-card")).not.toBeInTheDocument();
+      expect(screen.queryByText("기프티콘으로 받기")).not.toBeInTheDocument();
       expect(screen.getByTestId("cashout-confirm-disabled")).toBeInTheDocument();
       expect(screen.queryByTestId("cashout-confirm-button")).not.toBeInTheDocument();
     },
@@ -113,6 +113,19 @@ describe("/cashout 미달 상태", () => {
     );
     expect(screen.queryByTestId("cashout-request-form")).not.toBeInTheDocument();
     expect(rpc).toHaveBeenCalledWith("clover_eligibility", { p_member_id: "owner-uid" });
+  });
+
+  it("APP-MERGE-01 앱 결제 지급 제한이 없으면 운영 2.4.7 환전 화면에 새 카드가 보이지 않는다", async () => {
+    vi.mocked(createServerSupabaseClient).mockResolvedValueOnce(
+      cashoutClient("maturity_zero").client as never,
+    );
+
+    render(await CashoutPage());
+
+    expect(screen.getByTestId("cashout-breakdown-table")).toBeInTheDocument();
+    expect(screen.queryByTestId("breakdown-maturity-lock")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("gift-exchange-card")).not.toBeInTheDocument();
+    expect(screen.queryByText("기프티콘으로 받기")).not.toBeInTheDocument();
   });
 
   it.each([
