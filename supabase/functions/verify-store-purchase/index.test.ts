@@ -1,8 +1,10 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
   googleConsumeEndpoint,
+  googleRefundEndpoint,
   handleVerifyStorePurchase,
   normalizeGoogleProductPurchase,
+  requestGooglePurchaseRefund,
   runCreditOperation,
   settleGoogleConsumablePurchase,
   tossIapEnvironment,
@@ -207,4 +209,42 @@ Deno.test("TC-APP-02-4 적립 뒤 Google 소모품 consume을 서버에서 POST�
   );
   assertEquals(request?.method, "POST");
   assertEquals(request?.headers.get("Authorization"), "Bearer access-token");
+});
+
+Deno.test("TC-APP-03-6 적립 불가 정상 결제는 Google orders.refund를 POST한다", async () => {
+  assertEquals(
+    googleRefundEndpoint("com.haenael.app", "GPA.1234-5678"),
+    "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/com.haenael.app/orders/GPA.1234-5678:refund",
+  );
+  let request: Request | undefined;
+  await requestGooglePurchaseRefund(
+    (input, init) => {
+      request = new Request(input, init);
+      return Promise.resolve(new Response(null, { status: 200 }));
+    },
+    "com.haenael.app",
+    "GPA.1234-5678",
+    "access-token",
+  );
+  assertEquals(request?.method, "POST");
+  assertEquals(request?.headers.get("Authorization"), "Bearer access-token");
+});
+
+Deno.test("TC-APP-01-4 Google 명시적 CANCELLED만 확정 거절한다", () => {
+  let error: unknown;
+  try {
+    normalizeGoogleProductPurchase({
+      purchaseStateContext: { purchaseState: "CANCELLED" },
+      obfuscatedExternalAccountId: "00000000-0000-0000-0000-000000000094",
+      productLineItem: [{ productId: "haenael.cheer.clover.1" }],
+    }, {
+      purchaseToken: "google-purchase-token-cancelled-0001",
+      productId: "haenael.cheer.clover.1",
+      accountBinding: "00000000-0000-0000-0000-000000000094",
+      cloverAmount: 1,
+    });
+  } catch (caught) {
+    error = caught;
+  }
+  assertEquals((error as PurchaseProviderError).kind, "DEFINITIVE_REJECTION");
 });

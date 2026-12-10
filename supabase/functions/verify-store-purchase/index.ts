@@ -4,9 +4,11 @@ import {
   shouldVerifyProvider,
 } from "../_shared/purchase-credit-state.ts";
 import {
+  appleApiFailure,
   providerHttpFailure,
+  providerPurchaseState,
   PurchaseProviderError,
-  unknownHttpStatus,
+  signedVerificationFailure,
 } from "../_shared/purchase-provider-error.ts";
 import { Buffer } from "node:buffer";
 import { getTossOrderStatus } from "../_shared/toss-partner.ts";
@@ -47,9 +49,11 @@ interface VerifiedPurchase {
   currency: string;
   grossAmountMinor: number;
   purchasedAt: string;
+  alreadyRefunded?: boolean;
   googleSettlement?: {
     packageName: string;
     purchaseToken: string;
+    orderId: string;
     accessToken: string;
   };
 }
@@ -125,6 +129,15 @@ export function googleConsumeEndpoint(
     }:consume`;
 }
 
+export function googleRefundEndpoint(
+  packageName: string,
+  orderId: string,
+): string {
+  return `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${
+    encodeURIComponent(packageName)
+  }/orders/${encodeURIComponent(orderId)}:refund`;
+}
+
 export function normalizeGoogleProductPurchase(
   purchase: Record<string, unknown>,
   binding: GooglePurchaseBinding,
@@ -139,12 +152,12 @@ export function normalizeGoogleProductPurchase(
     candidate.productId === binding.productId
   );
   const account = purchase.obfuscatedExternalAccountId;
-  if (state === "PENDING") {
-    throw new PurchaseProviderError("purchase_pending", "PENDING");
-  }
-  if (state !== "PURCHASED") {
-    throw new PurchaseProviderError("invalid_receipt", "DEFINITIVE_REJECTION");
-  }
+  providerPurchaseState(
+    String(state ?? ""),
+    ["PURCHASED"],
+    ["PENDING"],
+    ["CANCELLED"],
+  );
   if (!line || account !== binding.accountBinding) {
     throw new PurchaseProviderError(
       "transaction_binding_mismatch",
@@ -192,6 +205,20 @@ export async function settleGoogleConsumablePurchase(
   throw new Error("google_consume_failed");
 }
 
+export async function requestGooglePurchaseRefund(
+  fetcher: typeof fetch,
+  packageName: string,
+  orderId: string,
+  accessToken: string,
+): Promise<void> {
+  const response = await fetcher(googleRefundEndpoint(packageName, orderId), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (response.ok || response.status === 409) return;
+  throw providerHttpFailure("google_refund_failed", response.status);
+}
+
 function decodeBase64(value: string): Buffer {
   return Buffer.from(value, "base64");
 }
@@ -212,28 +239,44 @@ async function verifyApple(
     AppStoreServerAPIClient,
     Environment,
     SignedDataVerifier,
+    VerificationStatus,
   } = await import("npm:@apple/app-store-server-library@1");
-  const environment = Deno.env.get("APPLE_IAP_ENVIRONMENT") === "PRODUCTION"
+  let environment = Deno.env.get("APPLE_IAP_ENVIRONMENT") === "PRODUCTION"
     ? Environment.PRODUCTION
     : Environment.SANDBOX;
-  const client = new AppStoreServerAPIClient(
-    privateKey,
-    keyId,
-    issuerId,
-    bundleId,
-    environment,
-  );
   let response;
   try {
-    response = await client.getTransactionInfo(input.provider_transaction_id);
+    response = await new AppStoreServerAPIClient(
+      privateKey,
+      keyId,
+      issuerId,
+      bundleId,
+      environment,
+    ).getTransactionInfo(input.provider_transaction_id);
   } catch (error) {
-    const status = unknownHttpStatus(error);
-    throw status === undefined
-      ? new PurchaseProviderError("provider_unavailable", "RETRYABLE")
-      : providerHttpFailure("invalid_receipt", status);
+    if (
+      environment === Environment.PRODUCTION &&
+      error && typeof error === "object" &&
+      (error as { httpStatusCode?: unknown }).httpStatusCode === 404
+    ) {
+      environment = Environment.SANDBOX;
+      try {
+        response = await new AppStoreServerAPIClient(
+          privateKey,
+          keyId,
+          issuerId,
+          bundleId,
+          environment,
+        ).getTransactionInfo(input.provider_transaction_id);
+      } catch (sandboxError) {
+        throw appleApiFailure(sandboxError);
+      }
+    } else {
+      throw appleApiFailure(error);
+    }
   }
   if (!response.signedTransactionInfo) {
-    throw new PurchaseProviderError("invalid_receipt", "DEFINITIVE_REJECTION");
+    throw new PurchaseProviderError("provider_unavailable", "RETRYABLE");
   }
   const verifier = new SignedDataVerifier(
     roots.split(",").map(decodeBase64),
@@ -249,14 +292,29 @@ async function verifyApple(
     transaction = await verifier.verifyAndDecodeTransaction(
       response.signedTransactionInfo,
     );
-  } catch {
-    throw new PurchaseProviderError("invalid_receipt", "DEFINITIVE_REJECTION");
+  } catch (error) {
+    const retryableStatus = (VerificationStatus as unknown as Record<
+      string,
+      unknown
+    >).RETRYABLE_VERIFICATION_FAILURE;
+    const verification = error as {
+      status?: unknown;
+      cause?: { name?: unknown; code?: unknown };
+    };
+    const transientCause = verification.cause?.name === "TypeError" ||
+      ["ECONNRESET", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN"].includes(
+        String(verification.cause?.code ?? ""),
+      );
+    throw signedVerificationFailure(
+      (retryableStatus !== undefined &&
+        verification.status === retryableStatus) ||
+        transientCause,
+    );
   }
   if (
     transaction.transactionId !== input.provider_transaction_id ||
     transaction.productId !== intent.product_id ||
     transaction.appAccountToken !== intent.account_binding ||
-    transaction.revocationDate !== undefined ||
     Number(transaction.quantity ?? 1) !== 1
   ) {
     throw new PurchaseProviderError(
@@ -274,6 +332,7 @@ async function verifyApple(
     currency: transaction.currency ?? "KRW",
     grossAmountMinor: expectedAmount("APPLE", intent.clover_amount),
     purchasedAt: new Date(Number(transaction.purchaseDate)).toISOString(),
+    alreadyRefunded: transaction.revocationDate !== undefined,
   };
 }
 
@@ -311,6 +370,9 @@ export async function verifyGoogle(
     throw providerHttpFailure("invalid_receipt", response.status);
   }
   const purchase = await response.json() as Record<string, unknown>;
+  if (typeof purchase.orderId !== "string" || !purchase.orderId) {
+    throw new PurchaseProviderError("provider_unavailable", "RETRYABLE");
+  }
   return {
     ...normalizeGoogleProductPurchase(purchase, {
       purchaseToken: input.receipt,
@@ -321,6 +383,7 @@ export async function verifyGoogle(
     googleSettlement: {
       packageName,
       purchaseToken: input.receipt,
+      orderId: purchase.orderId,
       accessToken: token,
     },
   };
@@ -329,25 +392,28 @@ export async function verifyGoogle(
 export async function verifyToss(
   input: PurchaseRequest,
   intent: IntentRow,
-  tossUserKey: string,
 ): Promise<VerifiedPurchase> {
-  const order = await getTossOrderStatus(
-    input.provider_transaction_id,
-    tossUserKey,
-  );
+  const order = await getTossOrderStatus(input.provider_transaction_id);
   const grossAmountMinor = expectedAmount("TOSS_IAP", intent.clover_amount);
-  if (
-    ["PENDING", "PAYMENT_PENDING", "PAYMENT_IN_PROGRESS"].includes(order.status)
-  ) {
-    throw new PurchaseProviderError("purchase_pending", "PENDING");
-  }
   if (order.status === "REFUNDED") {
-    throw new PurchaseProviderError("invalid_receipt", "DEFINITIVE_REJECTION");
+    return {
+      providerTransactionId: order.orderId,
+      accountBinding: intent.account_binding,
+      productId: order.sku,
+      environment: tossIapEnvironment(),
+      currency: "KRW",
+      grossAmountMinor,
+      purchasedAt: order.statusDeterminedAt,
+      alreadyRefunded: true,
+    };
   }
-  if (
-    order.status !== "PAYMENT_COMPLETED" && order.status !== "PURCHASED" ||
-    order.sku !== intent.product_id
-  ) {
+  providerPurchaseState(
+    order.status,
+    ["PAYMENT_COMPLETED", "PURCHASED"],
+    ["ORDER_IN_PROGRESS"],
+    ["FAILED", "NOT_FOUND", "MINIAPP_MISMATCH"],
+  );
+  if (order.sku !== intent.product_id) {
     throw new PurchaseProviderError(
       "transaction_binding_mismatch",
       "DEFINITIVE_REJECTION",
@@ -362,27 +428,6 @@ export async function verifyToss(
     grossAmountMinor,
     purchasedAt: order.statusDeterminedAt,
   };
-}
-
-async function loadTossUserKey(
-  admin: SupabaseClient,
-  memberId: string,
-): Promise<string> {
-  const { data, error } = await admin
-    .from("member")
-    .select("provider,provider_id")
-    .eq("id", memberId)
-    .single();
-  if (
-    error || data?.provider !== "TOSS" ||
-    typeof data.provider_id !== "string" || !data.provider_id
-  ) {
-    throw new PurchaseProviderError(
-      "transaction_owner_mismatch",
-      "DEFINITIVE_REJECTION",
-    );
-  }
-  return data.provider_id;
 }
 
 async function loadIntent(
@@ -427,6 +472,36 @@ export async function runCreditOperation(
       ...payload,
     },
     p_secret: null,
+  });
+}
+
+export async function resolveVerifiedPurchase(
+  admin: Pick<SupabaseClient, "rpc">,
+  provider: Provider,
+  intent: IntentRow,
+  memberId: string,
+  verified: VerifiedPurchase,
+  input: PurchaseRequest,
+) {
+  return await admin.rpc("resolve_verified_store_purchase", {
+    p_channel: provider,
+    p_reference: intent.id,
+    p_payload: {
+      verified_member_id: memberId,
+      account_binding: intent.account_binding,
+      request_key: intent.request_key,
+      provider_transaction_id: verified.providerTransactionId,
+      environment: verified.environment,
+      product_id: verified.productId,
+      currency: verified.currency,
+      gross_amount_minor: verified.grossAmountMinor,
+      clover_amount: intent.clover_amount,
+      message: input.message ?? "",
+      is_anonymous: input.anonymous === true,
+      purchased_at: verified.purchasedAt,
+      provider_refunded: verified.alreadyRefunded === true,
+      policy_risk: provider === "TOSS_IAP" ? "INTOSS_CASH_EQUIVALENT" : null,
+    },
   });
 }
 
@@ -481,68 +556,93 @@ export async function handleVerifyStorePurchase(
       userData.user.id,
     );
     if (begin.error || !begin.data?.[0]) {
-      throw new Error(begin.error?.message ?? "credit_operation_start_failed");
-    }
-    creditStarted = true;
-    const beginRow = begin.data[0];
-    if (!shouldVerifyProvider(beginRow.operation_status)) {
-      return json(200, {
-        data: {
-          purchase_id: beginRow.purchase_id,
-          status: "CREDITED",
-          cheer_id: beginRow.cheer_id,
-          clover_amount: beginRow.clover_amount,
-          available_at: beginRow.available_at,
-          is_replay: true,
-        },
-      });
+      const startError = begin.error?.message ??
+        "credit_operation_start_failed";
+      if (
+        !startError.includes("account_deletion_in_progress") &&
+        !startError.includes("purchase_intent_invalid")
+      ) {
+        throw new Error(startError);
+      }
+    } else {
+      creditStarted = true;
+      const beginRow = begin.data[0];
+      if (!shouldVerifyProvider(beginRow.operation_status)) {
+        return json(200, {
+          data: {
+            purchase_id: beginRow.purchase_id,
+            status: "CREDITED",
+            cheer_id: beginRow.cheer_id,
+            clover_amount: beginRow.clover_amount,
+            available_at: beginRow.available_at,
+            is_replay: true,
+          },
+        });
+      }
     }
     const verified = parsed.provider === "APPLE"
       ? await verifyApple(parsed, intent)
       : parsed.provider === "GOOGLE_PLAY"
       ? await verifyGoogle(parsed, intent)
-      : await verifyToss(
-        parsed,
-        intent,
-        await loadTossUserKey(admin, userData.user.id),
-      );
+      : await verifyToss(parsed, intent);
     providerVerified = true;
-    const marked = await runCreditOperation(
+    const { data, error } = await resolveVerifiedPurchase(
       admin,
-      "PROVIDER_VERIFIED",
       parsed.provider,
       intent,
       userData.user.id,
-      { provider_transaction_id: verified.providerTransactionId },
+      verified,
+      parsed,
     );
-    if (marked.error || !marked.data?.[0]) {
-      throw new Error(
-        marked.error?.message ?? "provider_verification_record_failed",
-      );
+    if (error || !data?.[0]) {
+      throw new Error(error?.message ?? "purchase_resolution_failed");
     }
-    const { data, error } = await runCreditOperation(
-      admin,
-      "CREDIT",
-      parsed.provider,
-      intent,
-      userData.user.id,
-      {
-        provider_transaction_id: verified.providerTransactionId,
-        environment: verified.environment,
-        product_id: verified.productId,
-        currency: verified.currency,
-        gross_amount_minor: verified.grossAmountMinor,
-        clover_amount: intent.clover_amount,
-        message: parsed.message ?? "",
-        is_anonymous: parsed.anonymous === true,
-        purchased_at: verified.purchasedAt,
-        policy_risk: parsed.provider === "TOSS_IAP"
-          ? "INTOSS_CASH_EQUIVALENT"
-          : null,
-      },
-    );
-    if (error || !data?.[0]) throw new Error(error?.message ?? "credit_failed");
     const row = data[0];
+    if (row.operation_status === "REFUNDED") {
+      creditCompleted = true;
+      return json(200, {
+        data: {
+          purchase_id: row.purchase_id,
+          status: "REFUNDED",
+          resolution_method: row.report_status,
+          is_replay: row.is_replay,
+        },
+      });
+    }
+    if (row.operation_status === "REFUND_PENDING") {
+      if (verified.googleSettlement && row.report_status === "GOOGLE_API") {
+        try {
+          await requestGooglePurchaseRefund(
+            fetch,
+            verified.googleSettlement.packageName,
+            verified.googleSettlement.orderId,
+            verified.googleSettlement.accessToken,
+          );
+          await admin.rpc("mark_store_refund_attempt", {
+            p_purchase_id: row.purchase_id,
+            p_status: "SUBMITTED",
+            p_error_code: null,
+          });
+        } catch (refundError) {
+          await admin.rpc("mark_store_refund_attempt", {
+            p_purchase_id: row.purchase_id,
+            p_status: "RETRY_REQUIRED",
+            p_error_code: refundError instanceof Error
+              ? refundError.message
+              : "google_refund_failed",
+          });
+        }
+      }
+      creditCompleted = true;
+      return json(202, {
+        data: {
+          purchase_id: row.purchase_id,
+          status: "REFUND_PENDING",
+          resolution_method: row.report_status,
+          is_replay: row.is_replay,
+        },
+      });
+    }
     creditCompleted = true;
     if (verified.googleSettlement) {
       await settleGoogleConsumablePurchase(

@@ -15,18 +15,55 @@ export class PurchaseProviderError extends Error {
 }
 
 export function providerHttpFailure(
-  code: string,
+  _code: string,
   status: number,
 ): PurchaseProviderError {
-  // Authentication, authorization, throttling, conflicts, timeouts, and 5xx
-  // can all recover without changing the purchase token. Only a syntactically
-  // rejected/not-found transaction is safe to close.
-  const definitive = status === 400 || status === 404 || status === 410;
+  // HTTP transport status is never payment proof. In particular, 404 can be
+  // eventual propagation and 400 can be our malformed provider request. Only
+  // a provider's signed or structured response may close a purchase.
   return new PurchaseProviderError(
-    definitive ? code : "provider_unavailable",
-    definitive ? "DEFINITIVE_REJECTION" : "RETRYABLE",
+    "provider_unavailable",
+    "RETRYABLE",
     status,
   );
+}
+
+export function appleApiFailure(error: unknown): PurchaseProviderError {
+  // App Store Server API transport and lookup failures are not signed proof
+  // that the customer did not pay. Even a structured 404 may race provider
+  // propagation, so only verification of the signed transaction can reject.
+  return new PurchaseProviderError(
+    "provider_unavailable",
+    "RETRYABLE",
+    unknownHttpStatus(error),
+  );
+}
+
+export function signedVerificationFailure(
+  retryable: boolean,
+): PurchaseProviderError {
+  return retryable
+    ? new PurchaseProviderError("provider_unavailable", "RETRYABLE")
+    : new PurchaseProviderError("invalid_receipt", "DEFINITIVE_REJECTION");
+}
+
+export function providerPurchaseState(
+  state: string,
+  paidStates: readonly string[],
+  pendingStates: readonly string[],
+  rejectedStates: readonly string[],
+): "PAID" {
+  if (paidStates.includes(state)) return "PAID";
+  if (pendingStates.includes(state)) {
+    throw new PurchaseProviderError("purchase_pending", "PENDING");
+  }
+  if (rejectedStates.includes(state)) {
+    throw new PurchaseProviderError(
+      "invalid_receipt",
+      "DEFINITIVE_REJECTION",
+    );
+  }
+  throw new PurchaseProviderError("provider_unavailable", "RETRYABLE");
 }
 
 export function unknownHttpStatus(error: unknown): number | undefined {

@@ -21,9 +21,16 @@ SELECT ok(NOT has_function_privilege('service_role',
 SELECT ok(NOT has_function_privilege('service_role',
   'public.credit_alternative_store_purchase(uuid,uuid,uuid,text,text,text,text,text,boolean,text,timestamptz,bytea,text)',
   'EXECUTE'), 'TC-APP-09-12 대체결제 적립 RPC 직접 실행을 차단한다');
-SELECT ok(NOT has_function_privilege('service_role',
+SELECT ok(has_function_privilege('service_role',
   'public.confirm_cheer_payment(text,text,integer,text,timestamptz,text,jsonb)',
-  'EXECUTE'), 'TC-APP-09-12 웹 결제 적립 RPC 직접 실행을 차단한다');
+  'EXECUTE')
+  AND NOT has_function_privilege('anon',
+    'public.confirm_cheer_payment(text,text,integer,text,timestamptz,text,jsonb)',
+    'EXECUTE')
+  AND NOT has_function_privilege('authenticated',
+    'public.confirm_cheer_payment(text,text,integer,text,timestamptz,text,jsonb)',
+    'EXECUTE'),
+  'TC-APP-09-12 웹 결제 RPC는 전환 기간 service_role만 실행한다');
 
 INSERT INTO auth.users(id,email) VALUES
   ('00000000-0000-0000-0000-000000000221','credit-entry-supporter@test.local'),

@@ -19,11 +19,12 @@ export interface TossOrderStatus {
   status:
     | "PAYMENT_COMPLETED"
     | "PURCHASED"
-    | "PENDING"
-    | "PAYMENT_PENDING"
-    | "PAYMENT_IN_PROGRESS"
-    | "REFUNDED";
-  purchaserMatched: true;
+    | "FAILED"
+    | "REFUNDED"
+    | "ORDER_IN_PROGRESS"
+    | "NOT_FOUND"
+    | "MINIAPP_MISMATCH"
+    | "ERROR";
   statusDeterminedAt: string;
 }
 
@@ -96,14 +97,12 @@ export async function exchangeTossLogin(
 
 export async function getTossOrderStatus(
   orderId: string,
-  userKey: string,
   fetcher?: FetchLike,
 ): Promise<TossOrderStatus> {
   const order = await partnerJson(
     "/order/get-order-status",
     {
       method: "POST",
-      headers: { "x-toss-user-key": userKey },
       body: JSON.stringify({ orderId }),
     },
     fetcher,
@@ -112,14 +111,15 @@ export async function getTossOrderStatus(
   if (
     order.orderId !== orderId ||
     typeof order.sku !== "string" ||
-    order.purchaserMatched !== true ||
     ![
       "PAYMENT_COMPLETED",
       "PURCHASED",
-      "PENDING",
-      "PAYMENT_PENDING",
-      "PAYMENT_IN_PROGRESS",
+      "FAILED",
       "REFUNDED",
+      "ORDER_IN_PROGRESS",
+      "NOT_FOUND",
+      "MINIAPP_MISMATCH",
+      "ERROR",
     ].includes(String(status)) ||
     typeof order.statusDeterminedAt !== "string"
   ) {
@@ -129,7 +129,6 @@ export async function getTossOrderStatus(
     orderId,
     sku: order.sku,
     status: status as TossOrderStatus["status"],
-    purchaserMatched: true,
     statusDeterminedAt: order.statusDeterminedAt,
   };
 }

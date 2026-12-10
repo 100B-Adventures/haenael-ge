@@ -14,8 +14,8 @@ deployment_order:
     verify: 신규 웹 주문과 앱 production 결제 시작이 payments_disabled/channel_release_disabled로 거절되고 기존 DONE 조회는 유지되는지 확인한다.
     rollback: 이후 단계 실패 시 잠금을 유지한다. 배포를 포기할 때만 직전 운영 함수·웹 버전을 복구한 뒤 기존 웹 결제 플래그만 원래 값으로 되돌린다.
   2_migrations:
-    action: 20261127020000~20261127029000을 timestamp 순서로 적용한다.
-    verify: provider_verified_at 컬럼, credit_purchase의 PROVIDER_VERIFIED 동작, confirm_cheer_payment service_role EXECUTE 호환 권한을 읽기 전용으로 확인한다.
+    action: 20261127020000~20261127030000을 timestamp 순서로 적용한다.
+    verify: provider_verified_at, store_refund_case, resolve_verified_store_purchase, confirm_cheer_payment service_role EXECUTE 호환 권한을 읽기 전용으로 확인한다.
     rollback: 결제 잠금을 유지하고 역마이그레이션 대신 버전 관리된 순방향 교정 migration을 적용한다. 결제·원장 행을 수동 삭제하지 않는다.
   3_edge_functions:
     action: 앱 채널 함수와 credit_purchase를 쓰는 toss-confirm·toss-webhook을 함께 배포한다.
@@ -29,6 +29,10 @@ deployment_order:
     action: 웹 결제를 먼저 열고 관찰한 뒤 승인된 앱 채널만 하나씩 production gate를 연다. Google 대체결제는 열지 않는다.
     verify: 웹 1건과 열린 앱 채널별 1건이 승인→단일 적립→공급자 후처리까지 끝나고 RECOVERY_REQUIRED 미해소 건이 0인지 확인한다.
     rollback: 이상 채널 gate와 웹 결제 플래그를 즉시 false로 되돌리고, 승인된 거래는 취소하거나 복구 큐로 종결한다.
+  6_post_transition_privilege_cleanup:
+    action: 이번 릴리스에는 포함하지 않는다. 모든 웹 결제 함수가 credit_purchase 사용 버전으로 교체되고 기존 toss-confirm 호출 0건을 관찰한 뒤, 별도 순방향 마이그레이션에서 confirm_cheer_payment의 service_role EXECUTE를 회수한다.
+    verify: 배포된 함수 source SHA와 Edge 로그에서 confirm_cheer_payment 직접 호출 0건, 웹 결제 승인·웹훅 복구 각 1건 성공을 확인한 뒤 권한 검사에서 service_role=false를 확인한다.
+    rollback: 권한 회수 뒤 회귀가 있으면 결제 잠금을 먼저 걸고 버전 관리된 호환 권한 복원 마이그레이션을 적용한다.
 environment_gates:
   web_without_apps: npm run qa:predeploy-production
   apple_app: npm run qa:predeploy-app-apple

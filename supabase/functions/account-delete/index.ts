@@ -235,7 +235,9 @@ async function removeOwnedStorageObjects(
     ]);
   if (error) throw new Error("account_storage_cleanup_failed");
   for (const row of owned ?? []) addPath(row.bucket_id, row.name);
-  for (const avatar of avatars ?? []) addPath("profile-avatars", avatar.object_path);
+  for (const avatar of avatars ?? []) {
+    addPath("profile-avatars", avatar.object_path);
+  }
   for (const cover of covers ?? []) {
     addPath("goal-cover-quarantine", cover.quarantine_path);
     addPath("goal-cover-public", cover.public_path);
@@ -261,8 +263,12 @@ async function rpcState(
 }
 
 export async function handleAccountDelete(req: Request): Promise<Response> {
-  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-  if (req.method !== "POST") return json(405, { error: { code: "method_not_allowed" } });
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: CORS });
+  }
+  if (req.method !== "POST") {
+    return json(405, { error: { code: "method_not_allowed" } });
+  }
   const authorization = req.headers.get("Authorization") ?? "";
   if (!authorization.startsWith("Bearer ")) {
     return json(401, { error: { code: "unauthorized" } });
@@ -287,9 +293,17 @@ export async function handleAccountDelete(req: Request): Promise<Response> {
   ) || userData.user.app_metadata?.provider === "apple";
 
   try {
+    // This RPC is intentionally a separate DB transaction. If earned clover
+    // still blocks deletion, the welcome reversal must remain committed.
+    const { error: welcomeError } = await admin.rpc(
+      "account_deletion_reclaim_welcome_clover",
+      { p_member_id: memberId },
+    );
+    if (welcomeError) throw new Error(welcomeError.message);
     const result = await advanceAccountDeletion({
       requestJob: () => rpcState(admin, "request_account_deletion", memberId),
-      revokeExternal: () => prepareAppleRevocation({ admin, memberId, isAppleIdentity }),
+      revokeExternal: () =>
+        prepareAppleRevocation({ admin, memberId, isAppleIdentity }),
       markExternalRevoked: () =>
         rpcState(admin, "mark_account_deletion_external_revoked", memberId),
       deleteStorage: () => removeOwnedStorageObjects(admin, memberId),
@@ -310,12 +324,19 @@ export async function handleAccountDelete(req: Request): Promise<Response> {
     if (result === "BLOCKED_PENDING_PAYMENT") {
       return json(409, { error: { code: "account_settlement_pending" } });
     }
-    return json(200, { data: { deleted: result === "AUTH_DELETED", status: result } });
+    return json(200, {
+      data: { deleted: result === "AUTH_DELETED", status: result },
+    });
   } catch (error) {
-    if (error instanceof Error && error.message === "account_storage_cleanup_failed") {
+    if (
+      error instanceof Error &&
+      error.message === "account_storage_cleanup_failed"
+    ) {
       return json(503, { error: { code: error.message } });
     }
-    if (error instanceof Error && error.message === "account_auth_delete_failed") {
+    if (
+      error instanceof Error && error.message === "account_auth_delete_failed"
+    ) {
       return json(503, { error: { code: error.message } });
     }
     const mapped = mapAccountDeletionError(error);

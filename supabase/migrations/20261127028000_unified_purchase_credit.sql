@@ -588,9 +588,12 @@ REVOKE ALL ON FUNCTION public.credit_store_purchase(
 REVOKE ALL ON FUNCTION public.credit_alternative_store_purchase(
   uuid,uuid,uuid,text,text,text,text,text,boolean,text,timestamptz,bytea,text
 ) FROM service_role;
-REVOKE ALL ON FUNCTION public.confirm_cheer_payment(
+-- Migration-first compatibility: the deployed web toss-confirm still invokes
+-- confirm_cheer_payment directly. A later, separately deployed migration must
+-- revoke this after every payment function is observed on credit_purchase.
+GRANT EXECUTE ON FUNCTION public.confirm_cheer_payment(
   text,text,integer,text,timestamptz,text,jsonb
-) FROM service_role;
+) TO service_role;
 REVOKE ALL ON FUNCTION public.begin_alternative_payment_confirmation(uuid,uuid,text),
   public.settle_alternative_payment_confirmation(uuid,uuid,text),
   public.record_alternative_payment_recovery(uuid,uuid,text,text,text)

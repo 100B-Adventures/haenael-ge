@@ -53,10 +53,8 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-  -- An unverified store attempt created by somebody else gets one bounded
-  -- delivery window. After that it cannot hold the goal owner hostage. The
-  -- payer remains blocked, and a late real transaction can reopen the
-  -- CANCELED operation through PROVIDER_VERIFIED before CREDIT.
+  -- Every unverified store attempt gets one bounded delivery window. A late
+  -- paid proof can still reopen the CANCELED operation.
   UPDATE public.purchase_credit_operation AS operation
   SET status = 'CANCELED', settled_at = COALESCE(settled_at, now()),
       updated_at = now()
@@ -65,8 +63,7 @@ BEGIN
     AND operation.channel IN ('APPLE', 'GOOGLE_PLAY', 'TOSS_IAP')
     AND operation.status = 'VERIFYING'
     AND operation.provider_verified_at IS NULL
-    AND operation.recipient_member_id = p_member_id
-    AND operation.supporter_member_id IS DISTINCT FROM p_member_id
+    AND p_member_id IN (operation.recipient_member_id, operation.supporter_member_id)
     AND intent.expires_at + interval '24 hours' <= now();
 
   PERFORM public.account_deletion_expire_stale_purchase_intents(p_member_id);
@@ -320,7 +317,7 @@ BEGIN
     -- client-created intent lease expires. BEGIN only opens verification;
     -- the provider result decides whether the intent may be revived.
     IF p_channel IN ('APPLE', 'GOOGLE_PLAY', 'TOSS_IAP')
-       AND v_intent.status NOT IN ('CREATED', 'EXPIRED') THEN
+       AND v_intent.status NOT IN ('CREATED', 'EXPIRED', 'CANCELED') THEN
       RAISE EXCEPTION 'purchase_intent_invalid' USING ERRCODE = '22023';
     END IF;
     IF p_channel = 'GOOGLE_ALTERNATIVE'
@@ -447,7 +444,7 @@ BEGIN
     UPDATE public.store_purchase_intent
     SET status = 'CREATED',
         expires_at = GREATEST(expires_at, now() + interval '1 minute')
-    WHERE id = v_intent.id AND status IN ('CREATED', 'EXPIRED');
+    WHERE id = v_intent.id AND status IN ('CREATED', 'EXPIRED', 'CANCELED');
     SELECT * INTO v_store_credit FROM public.credit_store_purchase(
       v_intent.id,
       (p_payload->>'verified_member_id')::uuid,
