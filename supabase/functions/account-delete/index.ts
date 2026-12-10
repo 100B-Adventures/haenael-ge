@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { withRegionHeader } from "../_shared/region.ts";
 import { decryptSecret } from "../_shared/secret-box.ts";
+import { serveWithGlitchTip } from "../_shared/glitchtip.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -322,4 +323,4 @@ export async function handleAccountDelete(req: Request): Promise<Response> {
   }
 }
 
-if (import.meta.main) Deno.serve(handleAccountDelete);
+if (import.meta.main) serveWithGlitchTip("account-delete", handleAccountDelete);

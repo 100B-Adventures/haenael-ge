@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { Buffer } from "node:buffer";
 import { GoogleAuth, OAuth2Client } from "npm:google-auth-library@10";
 import { handleStoreRefundWebhook, type StoreProvider } from "../_shared/store-refund.ts";
+import { serveWithGlitchTip } from "../_shared/glitchtip.ts";
 
 const url = Deno.env.get("SUPABASE_URL");
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -73,7 +74,7 @@ const google = {
 };
 
 if (import.meta.main) {
-  Deno.serve((req) => handleStoreRefundWebhook(req, {
+  serveWithGlitchTip("store-refund-webhook", (req) => handleStoreRefundWebhook(req, {
     apple,
     google,
     secrets: {

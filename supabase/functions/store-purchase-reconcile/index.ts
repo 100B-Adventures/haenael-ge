@@ -7,6 +7,7 @@ import {
   type ReconcilePurchase,
 } from "../_shared/store-reconcile.ts";
 import type { NormalizedStoreRefund } from "../_shared/store-refund.ts";
+import { serveWithGlitchTip } from "../_shared/glitchtip.ts";
 
 async function sha256Id(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -113,7 +114,7 @@ const admin = url && serviceKey
   : undefined;
 
 if (import.meta.main) {
-  Deno.serve((req) => handleStorePurchaseReconcile(req, {
+  serveWithGlitchTip("store-purchase-reconcile", (req) => handleStorePurchaseReconcile(req, {
     internalToken: Deno.env.get("STORE_PURCHASE_RECONCILE_INTERNAL_TOKEN"),
     async listPurchasePage(cursor) {
       if (!admin) throw new Error("service_configuration_missing");

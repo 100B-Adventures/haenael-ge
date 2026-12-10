@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { exchangeTossLogin, type TossReferrer } from "../_shared/toss-partner.ts";
 import { withRegionHeader } from "../_shared/region.ts";
+import { serveWithGlitchTip } from "../_shared/glitchtip.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -130,4 +131,4 @@ export async function handleAuthToss(req: Request): Promise<Response> {
   }
 }
 
-if (import.meta.main) Deno.serve(handleAuthToss);
+if (import.meta.main) serveWithGlitchTip("auth-toss", handleAuthToss);

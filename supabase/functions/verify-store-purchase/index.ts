@@ -6,6 +6,7 @@ import {
 import { Buffer } from "node:buffer";
 import { getTossOrderStatus } from "../_shared/toss-partner.ts";
 import { withRegionHeader } from "../_shared/region.ts";
+import { serveWithGlitchTip } from "../_shared/glitchtip.ts";
 
 type Provider = "APPLE" | "GOOGLE_PLAY" | "TOSS_IAP";
 type Environment = "SANDBOX" | "PRODUCTION";
@@ -435,4 +436,4 @@ export async function handleVerifyStorePurchase(req: Request): Promise<Response>
   }
 }
 
-if (import.meta.main) Deno.serve(handleVerifyStorePurchase);
+if (import.meta.main) serveWithGlitchTip("verify-store-purchase", handleVerifyStorePurchase);

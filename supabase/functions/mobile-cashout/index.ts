@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { withRegionHeader } from "../_shared/region.ts";
+import { serveWithGlitchTip } from "../_shared/glitchtip.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -211,4 +212,4 @@ export async function handleMobileCashout(req: Request): Promise<Response> {
   }
 }
 
-if (import.meta.main) Deno.serve(handleMobileCashout);
+if (import.meta.main) serveWithGlitchTip("mobile-cashout", handleMobileCashout);

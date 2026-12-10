@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { encryptSecret } from "../_shared/secret-box.ts";
 import { withRegionHeader } from "../_shared/region.ts";
+import { serveWithGlitchTip } from "../_shared/glitchtip.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -91,4 +92,6 @@ export async function handleRegisterAppleRevocationToken(
   return json(201, { data: { stored: true } });
 }
 
-if (import.meta.main) Deno.serve(handleRegisterAppleRevocationToken);
+if (import.meta.main) {
+  serveWithGlitchTip("register-apple-revocation-token", handleRegisterAppleRevocationToken);
+}

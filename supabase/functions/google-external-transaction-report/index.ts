@@ -5,6 +5,7 @@ import {
   type GoogleExternalTransactionRow,
 } from "../_shared/google-external-report.ts";
 import { decryptSecret } from "../_shared/secret-box.ts";
+import { serveWithGlitchTip } from "../_shared/glitchtip.ts";
 
 const url = Deno.env.get("SUPABASE_URL");
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -76,7 +77,7 @@ async function report(row: GoogleExternalTransactionRow): Promise<void> {
 }
 
 if (import.meta.main) {
-  Deno.serve((req) => handleGoogleExternalReport(req, {
+  serveWithGlitchTip("google-external-transaction-report", (req) => handleGoogleExternalReport(req, {
     internalToken: Deno.env.get("GOOGLE_EXTERNAL_REPORT_INTERNAL_TOKEN"),
     async claim(limit) {
       if (!admin) throw new Error("service_configuration_missing");

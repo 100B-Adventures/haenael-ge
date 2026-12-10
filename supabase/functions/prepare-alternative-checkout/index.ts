@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { withRegionHeader } from "../_shared/region.ts";
+import { serveWithGlitchTip } from "../_shared/glitchtip.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -121,4 +122,6 @@ export async function handlePrepareAlternativeCheckout(
   });
 }
 
-if (import.meta.main) Deno.serve(handlePrepareAlternativeCheckout);
+if (import.meta.main) {
+  serveWithGlitchTip("prepare-alternative-checkout", handlePrepareAlternativeCheckout);
+}

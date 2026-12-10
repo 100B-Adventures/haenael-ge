@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { withRegionHeader } from "../_shared/region.ts";
 import { encryptSecret } from "../_shared/secret-box.ts";
+import { serveWithGlitchTip } from "../_shared/glitchtip.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -135,4 +136,4 @@ export async function handleRegisterPushToken(req: Request): Promise<Response> {
   }
 }
 
-if (import.meta.main) Deno.serve(handleRegisterPushToken);
+if (import.meta.main) serveWithGlitchTip("register-push-token", handleRegisterPushToken);
