@@ -97,16 +97,6 @@ AS $$
       AND intent.status = 'CREATED'
   ) OR EXISTS (
     SELECT 1
-    FROM public.payment AS pending_payment
-    JOIN public.cheer AS pending_cheer ON pending_cheer.payment_id = pending_payment.id
-    JOIN public.goal AS target_goal ON target_goal.id = pending_cheer.goal_id
-    LEFT JOIN public.social_cheer_member_attribution AS attribution
-      ON attribution.cheer_id = pending_cheer.id
-    WHERE (target_goal.member_id = p_member_id
-        OR attribution.supporter_member_id = p_member_id)
-      AND pending_payment.status = 'READY'
-  ) OR EXISTS (
-    SELECT 1
     FROM public.store_recovery_case AS recovery
     WHERE recovery.member_id = p_member_id
       AND recovery.status = 'OPEN'

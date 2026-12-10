@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(15);
+SELECT plan(16);
 
 INSERT INTO auth.users(id,email) VALUES
   ('00000000-0000-0000-0000-000000000241','round8-supporter@test.local'),
@@ -7,21 +7,24 @@ INSERT INTO auth.users(id,email) VALUES
   ('00000000-0000-0000-0000-000000000243','round8-expired-supporter@test.local'),
   ('00000000-0000-0000-0000-000000000244','round8-expired-owner@test.local'),
   ('00000000-0000-0000-0000-000000000245','round8-web-owner@test.local'),
-  ('00000000-0000-0000-0000-000000000246','round8-stale-owner@test.local');
+  ('00000000-0000-0000-0000-000000000246','round8-stale-owner@test.local'),
+  ('00000000-0000-0000-0000-000000000247','round9-fresh-owner@test.local');
 INSERT INTO public.member(id,nickname) VALUES
   ('00000000-0000-0000-0000-000000000241','8회차 결제자'),
   ('00000000-0000-0000-0000-000000000242','8회차 목표 주인'),
   ('00000000-0000-0000-0000-000000000243','만료 결제자'),
   ('00000000-0000-0000-0000-000000000244','만료 목표 주인'),
   ('00000000-0000-0000-0000-000000000245','웹훅 목표 주인'),
-  ('00000000-0000-0000-0000-000000000246','미종결 목표 주인');
+  ('00000000-0000-0000-0000-000000000246','미종결 목표 주인'),
+  ('00000000-0000-0000-0000-000000000247','새 주문 목표 주인');
 UPDATE public.clover_balance SET clover_count=0 WHERE member_id IN (
   '00000000-0000-0000-0000-000000000241',
   '00000000-0000-0000-0000-000000000242',
   '00000000-0000-0000-0000-000000000243',
   '00000000-0000-0000-0000-000000000244',
   '00000000-0000-0000-0000-000000000245',
-  '00000000-0000-0000-0000-000000000246'
+  '00000000-0000-0000-0000-000000000246',
+  '00000000-0000-0000-0000-000000000247'
 );
 INSERT INTO public.goal(member_id,slug,title,due_date) VALUES
   ('00000000-0000-0000-0000-000000000242','round8-resume-goal','재개 목표',current_date+30)
@@ -35,11 +38,15 @@ RETURNING id AS webhook_goal_id \gset
 INSERT INTO public.goal(member_id,slug,title,due_date) VALUES
   ('00000000-0000-0000-0000-000000000246','round8-stale-goal','미종결 목표',current_date+30)
 RETURNING id AS stale_goal_id \gset
+INSERT INTO public.goal(member_id,slug,title,due_date) VALUES
+  ('00000000-0000-0000-0000-000000000247','round9-fresh-goal','새 주문 목표',current_date+30)
+RETURNING id AS fresh_goal_id \gset
 UPDATE public.clover_balance SET clover_count=0 WHERE member_id IN (
   '00000000-0000-0000-0000-000000000242',
   '00000000-0000-0000-0000-000000000244',
   '00000000-0000-0000-0000-000000000245',
-  '00000000-0000-0000-0000-000000000246'
+  '00000000-0000-0000-0000-000000000246',
+  '00000000-0000-0000-0000-000000000247'
 );
 UPDATE public.app_channel_release_gate SET sandbox_enabled=true;
 
@@ -108,6 +115,13 @@ SELECT is((SELECT status::text FROM public.payment WHERE id=:stale_payment_id), 
   'TC-APP-R8-M3 오래된 READY 결제를 종결한다');
 SELECT is((SELECT status FROM public.purchase_credit_operation WHERE operation_key='WEB_TOSS:round8-stale-order'), 'CANCELED',
   'TC-APP-R8-M3 오래된 웹 확인 작업도 함께 종결한다');
+
+INSERT INTO public.payment(order_id,amount_krw,status,pg_customer_key,created_at)
+VALUES ('round9-fresh-order',1000,'READY','anonymous-fresh',now()-interval '29 minutes') RETURNING id AS fresh_payment_id \gset
+INSERT INTO public.cheer(goal_id,payment_id,is_anonymous,clover_amount,status)
+VALUES (:fresh_goal_id,:fresh_payment_id,true,1,'PENDING');
+SELECT is(public.request_account_deletion('00000000-0000-0000-0000-000000000247'), 'REQUESTED',
+  'TC-APP-R9-M9-3 공급자 확인 작업이 없는 29분 READY 주문은 목표 주인 탈퇴를 막지 않는다');
 
 RESET ROLE;
 SELECT * FROM finish();
