@@ -143,6 +143,85 @@ describe("Toss 웹훅 보안 경계", () => {
     });
   });
 
+  it("PAY-OK-04 웹훅이 먼저 적립해도 응원 도착 알림을 한 번 요청한다", async () => {
+    const notifyCheerReceived = vi.fn().mockResolvedValue(undefined);
+    const rpc = vi.fn((name: string, args: Record<string, unknown>) => {
+      if (name === "claim_toss_webhook") {
+        return Promise.resolve({ data: "claimed", error: null });
+      }
+      if (name === "credit_purchase" && args.p_action === "BEGIN") {
+        return Promise.resolve({
+          data: [{ operation_status: "VERIFYING" }],
+          error: null,
+        });
+      }
+      if (name === "credit_purchase" && args.p_action === "CREDIT") {
+        return Promise.resolve({
+          data: [{
+            operation_status: "CREDITED",
+            member_id: "00000000-0000-0000-0000-000000000099",
+            display_name: "응원자",
+            goal_title: "알림 목표",
+            is_replay: false,
+          }],
+          error: null,
+        });
+      }
+      return Promise.resolve({ data: null, error: null });
+    });
+    const test = deps({ supabase: { rpc }, notifyCheerReceived });
+
+    const response = await handleTossWebhook(
+      request({ paymentKey: PAYMENT_KEY, mId: MID }),
+      test.base,
+    );
+
+    expect(response.status).toBe(200);
+    expect(notifyCheerReceived).toHaveBeenCalledOnce();
+    expect(notifyCheerReceived).toHaveBeenCalledWith({
+      memberId: "00000000-0000-0000-0000-000000000099",
+      displayName: "응원자",
+      goalTitle: "알림 목표",
+    });
+  });
+
+  it("PAY-OK-05 확인 화면이 먼저 알린 재생 적립은 웹훅에서 다시 알리지 않는다", async () => {
+    const notifyCheerReceived = vi.fn().mockResolvedValue(undefined);
+    const rpc = vi.fn((name: string, args: Record<string, unknown>) => {
+      if (name === "claim_toss_webhook") {
+        return Promise.resolve({ data: "claimed", error: null });
+      }
+      if (name === "credit_purchase" && args.p_action === "BEGIN") {
+        return Promise.resolve({
+          data: [{ operation_status: "VERIFYING" }],
+          error: null,
+        });
+      }
+      if (name === "credit_purchase" && args.p_action === "CREDIT") {
+        return Promise.resolve({
+          data: [{
+            operation_status: "CREDITED",
+            member_id: "00000000-0000-0000-0000-000000000099",
+            display_name: "응원자",
+            goal_title: "알림 목표",
+            is_replay: true,
+          }],
+          error: null,
+        });
+      }
+      return Promise.resolve({ data: null, error: null });
+    });
+    const test = deps({ supabase: { rpc }, notifyCheerReceived });
+
+    const response = await handleTossWebhook(
+      request({ paymentKey: PAYMENT_KEY, mId: MID }),
+      test.base,
+    );
+
+    expect(response.status).toBe(200);
+    expect(notifyCheerReceived).not.toHaveBeenCalled();
+  });
+
   it("PAY-OK-03 이미 CANCELED인 적립 작업의 늦은 DONE은 공급자 결제를 취소한다", async () => {
     const rpc = vi.fn((name: string, args: Record<string, unknown>) => {
       if (name === "claim_toss_webhook") {

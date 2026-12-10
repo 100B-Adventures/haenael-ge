@@ -77,6 +77,12 @@ export interface TossWebhookDeps {
    * 던져도 결제 처리에는 영향 없다(핸들러가 삼킨다).
    */
   reportPaid?: (orderId: string, amountKrw: number) => void;
+  /** Webhook-first credit must trigger the same external notification as confirm. */
+  notifyCheerReceived?: (input: {
+    memberId: string;
+    displayName: string;
+    goalTitle: string;
+  }) => Promise<void>;
 }
 
 type ReceiptClaimState = "claimed" | "processed" | "in_progress";
@@ -411,7 +417,7 @@ export async function handleTossWebhook(
         status: "CANCELED",
       }));
     }
-    const { error } = await supabase.rpc("credit_purchase", {
+    const { data: creditData, error } = await supabase.rpc("credit_purchase", {
       ...common,
       p_action: "CREDIT",
       p_payload: {
@@ -438,6 +444,21 @@ export async function handleTossWebhook(
       deps.reportPaid?.(payment.orderId, payment.totalAmount);
     } catch (_e) {
       /* 관제 송신 실패는 웹훅 처리에 영향 없음 */
+    }
+    const creditRow = Array.isArray(creditData)
+      ? creditData[0] as Record<string, unknown> | undefined
+      : creditData as Record<string, unknown> | undefined;
+    if (
+      creditRow && creditRow.is_replay !== true &&
+      typeof creditRow.member_id === "string" &&
+      typeof creditRow.goal_title === "string" &&
+      typeof creditRow.display_name === "string"
+    ) {
+      await deps.notifyCheerReceived?.({
+        memberId: creditRow.member_id,
+        displayName: creditRow.display_name,
+        goalTitle: creditRow.goal_title,
+      }).catch(() => undefined);
     }
   } else if (
     payment.status === "CANCELED" ||
