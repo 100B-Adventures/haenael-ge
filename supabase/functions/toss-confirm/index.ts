@@ -11,6 +11,7 @@ import {
   isSupportedCheerPaymentMethod,
   TossClient,
   TossConfirmError,
+  TossPaymentLookupError,
 } from "../_shared/toss.ts";
 import { toPublicError } from "../_shared/errors.ts";
 import { sendSlackAlert } from "../_shared/slack.ts";
@@ -25,6 +26,12 @@ const CORS_HEADERS: Record<string, string> = {
     "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+
+const TERMINAL_TOSS_PAYMENT_STATUSES = new Set([
+  "ABORTED",
+  "CANCELED",
+  "EXPIRED",
+]);
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -334,10 +341,39 @@ export async function handleTossConfirm(req: Request) {
   try {
     confirm = await toss.confirmPayment({ paymentKey, orderId, amount });
   } catch (e) {
-    // A transport/5xx/malformed-response failure may follow a successful
-    // provider approval. Keep VERIFYING so the authoritative DONE webhook can
-    // finish it. Only a provider's explicit 4xx rejection is terminal.
-    if (e instanceof TossConfirmError && e.definitive) {
+    let terminal = false;
+    // Toss uses HTTP 400 for both an already-approved payment and temporary
+    // provider errors. Re-read the authoritative Payment before changing our
+    // operation state; the HTTP status alone cannot decide whether money moved.
+    if (
+      e instanceof TossConfirmError &&
+      e.status !== undefined &&
+      e.status >= 400 &&
+      e.status < 500
+    ) {
+      try {
+        const lookedUp = await toss.getPayment(paymentKey);
+        if (lookedUp.orderId === orderId) {
+          if (lookedUp.status === "DONE") {
+            confirm = lookedUp;
+          } else if (TERMINAL_TOSS_PAYMENT_STATUSES.has(lookedUp.status)) {
+            terminal = true;
+          }
+        }
+      } catch (lookupError) {
+        // A provider-confirmed absence is terminal. Authentication, rate-limit,
+        // transport, 5xx, and malformed responses remain unknown and VERIFYING.
+        terminal = lookupError instanceof TossPaymentLookupError &&
+          lookupError.status === 404;
+        if (!terminal) {
+          console.error(
+            "[toss-confirm] Toss payment lookup after confirm failure failed:",
+            lookupError,
+          );
+        }
+      }
+    }
+    if (!confirm && terminal) {
       await runWebCreditOperation(
         supabase,
         "CANCELED",
@@ -345,16 +381,18 @@ export async function handleTossConfirm(req: Request) {
         { payment_key: paymentKey, amount_krw: amount },
       ).catch(() => undefined);
     }
-    // 원문(Toss 벤더 예외 메시지)은 서버 로그에만 — 클라이언트엔 고정 공개 코드만.
-    console.error("[toss-confirm] Toss confirm failed:", e);
-    await sendSlackAlert({
-      event: "toss_confirm_failed",
-      severity: "critical",
-      summary: "Toss payment confirmation failed",
-    });
-    return json(502, {
-      error: { code: toPublicError("toss_confirm_failed").code },
-    });
+    if (!confirm) {
+      // 원문(Toss 벤더 예외 메시지)은 서버 로그에만 — 클라이언트엔 고정 공개 코드만.
+      console.error("[toss-confirm] Toss confirm failed:", e);
+      await sendSlackAlert({
+        event: "toss_confirm_failed",
+        severity: "critical",
+        summary: "Toss payment confirmation failed",
+      });
+      return json(502, {
+        error: { code: toPublicError("toss_confirm_failed").code },
+      });
+    }
   }
 
   if (confirm.status !== "DONE") {

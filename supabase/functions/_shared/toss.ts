@@ -42,12 +42,22 @@ export interface TossPaymentResponse extends TossConfirmResponse {
 export class TossConfirmError extends Error {
   constructor(
     message: string,
-    readonly definitive: boolean,
     readonly status?: number,
     readonly code?: string,
   ) {
     super(message);
     this.name = "TossConfirmError";
+  }
+}
+
+export class TossPaymentLookupError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = "TossPaymentLookupError";
   }
 }
 
@@ -114,7 +124,13 @@ export class TossClient {
       },
     );
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(`Toss payment lookup failed (${res.status})`);
+    if (!res.ok) {
+      throw new TossPaymentLookupError(
+        `Toss payment lookup failed (${res.status})`,
+        res.status,
+        typeof body?.code === "string" ? body.code : undefined,
+      );
+    }
     if (body.paymentKey !== paymentKey || typeof body.orderId !== "string") {
       throw new Error("Toss payment lookup identity mismatch");
     }
@@ -161,7 +177,6 @@ export class TossClient {
         : `Toss confirm failed (${res.status})`;
       throw new TossConfirmError(
         message,
-        res.status >= 400 && res.status < 500,
         res.status,
         typeof body?.code === "string" ? body.code : undefined,
       );
