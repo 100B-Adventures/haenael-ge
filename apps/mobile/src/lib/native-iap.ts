@@ -30,6 +30,10 @@ import {
   verifyStorePurchase,
 } from "./purchases";
 import {
+  purchaseMatchesIntent,
+  requireCreditedStorePurchase,
+} from "./store-purchase-result";
+import {
   clientFinishesStoreTransaction,
   productForAmount,
   type StoreProvider,
@@ -47,13 +51,15 @@ type PurchaseChoice =
 
 function waitForPurchase(
   productId: string,
+  provider: StoreProvider,
+  accountBinding: string,
   userChoiceBillingEnabled: boolean,
   start: () => Promise<unknown>,
 ) {
   return new Promise<PurchaseChoice>((resolve, reject) => {
     const timer = setTimeout(() => done(() => reject(new AppError("store_timeout", "스토어 응답이 늦어지고 있어요. 구매 내역에서 다시 확인해 주세요.", true))), 90_000);
     const updated = purchaseUpdatedListener((purchase) => {
-      if (purchase.productId === productId) {
+      if (purchaseMatchesIntent(purchase, productId, provider, accountBinding)) {
         done(() => resolve({ kind: "store", purchase }));
       }
     });
@@ -131,6 +137,8 @@ export async function completeNativePurchase(args: {
     }
     const choice = await waitForPurchase(
       product.productId,
+      provider,
+      intent.account_binding,
       userChoiceBillingEnabled,
       () =>
       requestPurchase({
@@ -180,7 +188,7 @@ export async function completeNativePurchase(args: {
       await finishTransaction({ purchase, isConsumable: true });
     }
     await removePendingPurchase(purchaseQueueStorage, intent.intent_id);
-    return verified;
+    return requireCreditedStorePurchase(verified, provider);
   } catch (error) {
     throw error;
   }

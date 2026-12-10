@@ -88,7 +88,7 @@ describe("미완료 스토어 구매 복구", () => {
     }));
   });
 
-  it("TC-APP-02-18 Apple 환불 대기는 거래를 finish하지 않고 복구 큐에 남긴다", async () => {
+  it("TC-APP-02-18 Apple 환불 대기 기록 뒤 거래를 finish하고 복구 큐에서 지운다", async () => {
     const storage = memoryStorage();
     await enqueuePendingPurchase(storage, {
       provider: "APPLE", intentId: "intent-refund-1", accountBinding: "account-refund-1",
@@ -96,8 +96,12 @@ describe("미완료 스토어 구매 복구", () => {
       cloverAmount: 1, message: "응원", anonymous: false,
       receipt: "receipt-refund-1", providerTransactionId: "transaction-refund-1",
     });
-    const verify = vi.fn().mockRejectedValue(new Error("purchase_not_verified"));
-    const finish = vi.fn();
+    const events: string[] = [];
+    const verify = vi.fn().mockImplementation(async () => {
+      events.push("server-recorded");
+      return { purchase_id: 91, status: "REFUND_PENDING", resolution_method: "APPLE_MANUAL" };
+    });
+    const finish = vi.fn().mockImplementation(async () => { events.push("store-finished"); });
     const result = await recoverPendingPurchases({
       storage,
       availablePurchases: [{
@@ -109,7 +113,7 @@ describe("미완료 스토어 구매 복구", () => {
       verify,
       finishIosTransaction: finish,
     });
-    expect(result).toEqual({ recovered: 0, pending: 1 });
-    expect(finish).not.toHaveBeenCalled();
+    expect(result).toEqual({ recovered: 1, pending: 0 });
+    expect(events).toEqual(["server-recorded", "store-finished"]);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { demoGateway, parseCreditedSupportPurchase } from "./gateway";
+import { demoGateway, parseCreditedSupportPurchase, supportPurchaseResolutionError } from "./gateway";
 
 describe("공개 데이터 최소화 계약", () => {
   it("TC-AIT-008 친구 조회 정상 응답에는 금액과 순위 필드가 없다", async () => {
@@ -30,5 +30,9 @@ describe("공개 데이터 최소화 계약", () => {
         resolution_method: "TOSS_MANUAL",
       },
     })).toBeNull();
+    expect(supportPurchaseResolutionError({ data: { status: "REFUND_PENDING" } })).toMatchObject({
+      code: "purchase_refund_pending",
+      message: "결제는 확인했지만 응원을 넣지 못했어요. 해낼게가 확인한 뒤 환불해 드릴게요.",
+    });
   });
 });

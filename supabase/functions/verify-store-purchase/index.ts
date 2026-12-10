@@ -369,14 +369,14 @@ export async function reportStoreRefundPending(
     provider: Provider;
     resolutionMethod: string | null;
   },
-): Promise<void> {
+): Promise<boolean> {
   console.warn("[store-refund-pending]", {
     purchase_id: details.purchaseId,
     provider: details.provider,
     resolution_method: details.resolutionMethod,
   });
   try {
-    await sender({
+    const delivered = await sender({
       event: "store_refund_pending",
       severity: "critical",
       summary: "스토어 결제 환불 처리가 사람 승인을 기다리고 있습니다.",
@@ -386,8 +386,13 @@ export async function reportStoreRefundPending(
         resolution_method: details.resolutionMethod,
       },
     });
+    if (!delivered) {
+      console.error("[store-refund-pending] alert not delivered");
+    }
+    return delivered;
   } catch (error) {
     console.error("[store-refund-pending] alert failed", error);
+    return false;
   }
 }
 
@@ -613,11 +618,13 @@ export async function handleVerifyStorePurchase(
     }
     if (row.operation_status === "REFUND_PENDING") {
       creditCompleted = true;
-      await reportStoreRefundPending(sendSlackAlert, {
-        purchaseId: row.purchase_id,
-        provider: parsed.provider,
-        resolutionMethod: row.report_status ?? null,
-      });
+      if (!row.is_replay) {
+        await reportStoreRefundPending(sendSlackAlert, {
+          purchaseId: row.purchase_id,
+          provider: parsed.provider,
+          resolutionMethod: row.report_status ?? null,
+        });
+      }
       return json(202, {
         data: {
           purchase_id: row.purchase_id,

@@ -116,6 +116,20 @@ export function parseCreditedSupportPurchase(payload: unknown): SupportPurchaseR
   };
 }
 
+export function supportPurchaseResolutionError(payload: unknown): GatewayError | null {
+  const status = (payload as { data?: { status?: unknown } } | null)?.data?.status;
+  if (status === "REFUND_PENDING") {
+    return new GatewayError(
+      "purchase_refund_pending",
+      "결제는 확인했지만 응원을 넣지 못했어요. 해낼게가 확인한 뒤 환불해 드릴게요.",
+    );
+  }
+  if (status === "REFUNDED") {
+    return new GatewayError("purchase_refunded", "환불을 마쳤어요. 결제 수단에서 환불 내역을 확인해 주세요.");
+  }
+  return null;
+}
+
 export const demoGateway: AppGateway = {
   async signInWithToss() {
     return { memberId: "demo-member", nickname: "해낼 사람", isNew: true };
@@ -301,7 +315,10 @@ class SupabaseGateway implements AppGateway {
       }),
     });
     if (!response.ok) return null;
-    return parseCreditedSupportPurchase(await response.json());
+    const payload = await response.json();
+    const resolutionError = supportPurchaseResolutionError(payload);
+    if (resolutionError) throw resolutionError;
+    return parseCreditedSupportPurchase(payload);
   }
 
   async recoverPendingSupportPurchases(): Promise<SupportPurchaseResult[]> {
@@ -322,7 +339,13 @@ class SupabaseGateway implements AppGateway {
 
       const boundIntent = { ...intent, orderId: order.orderId };
       upsertPendingSupportIntent(boundIntent);
-      const verified = await this.verifyStorePurchase(boundIntent, order.orderId, token);
+      let verified: SupportPurchaseResult | null = null;
+      try {
+        verified = await this.verifyStorePurchase(boundIntent, order.orderId, token);
+      } catch (error) {
+        if (error instanceof GatewayError && error.code === "purchase_refund_pending") continue;
+        throw error;
+      }
       if (!verified) continue;
 
       const completed = await IAP.completeProductGrant({ params: { orderId: order.orderId } });
@@ -365,6 +388,7 @@ class SupabaseGateway implements AppGateway {
     }
     return await new Promise<SupportPurchaseResult>((resolve, reject) => {
       let verified: SupportPurchaseResult | null = null;
+      let grantError: GatewayError | null = null;
       let cleanup: () => void = () => undefined;
       const finish = () => cleanup();
       cleanup = IAP.createOneTimePurchaseOrder({
@@ -373,14 +397,18 @@ class SupabaseGateway implements AppGateway {
           processProductGrant: async ({ orderId }) => {
             const boundIntent = { ...pendingIntent, orderId };
             upsertPendingSupportIntent(boundIntent);
-            verified = await this.verifyStorePurchase(boundIntent, orderId, token);
+            try {
+              verified = await this.verifyStorePurchase(boundIntent, orderId, token);
+            } catch (error) {
+              grantError = error instanceof GatewayError ? error : null;
+            }
             return verified !== null;
           },
         },
         onEvent: async ({ type }) => {
           if (type !== "success" || !verified) {
             finish();
-            reject(new GatewayError("purchase_not_verified", "결제 확인이 끝나지 않았어요. 잠시 후 다시 확인해 주세요."));
+            reject(grantError ?? new GatewayError("purchase_not_verified", "결제 확인이 끝나지 않았어요. 다시 확인해 주세요."));
             return;
           }
           removePendingSupportIntent(pendingIntent.intentId);

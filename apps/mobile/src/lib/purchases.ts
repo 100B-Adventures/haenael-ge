@@ -4,7 +4,7 @@ import * as SecureStore from "expo-secure-store";
 import { appConfig } from "./config";
 import { supabase } from "./supabase";
 import { AppError } from "./errors";
-import { requireCreditedStorePurchase } from "./store-purchase-result";
+import { parseStorePurchaseResolution } from "./store-purchase-result";
 import { createRequestKey } from "./request-key";
 import { productForAmount, type PurchaseProvider, type StoreProvider } from "./purchase-catalog";
 import {
@@ -106,7 +106,7 @@ export async function verifyStorePurchase(args: {
   });
   if (error) throw error;
   const value = data?.data ?? data;
-  return requireCreditedStorePurchase(value) as VerifiedPurchase;
+  return parseStorePurchaseResolution(value);
 }
 
 export async function startTossAlternativePayment(args: {

@@ -5,7 +5,11 @@ import { decideUpdate } from "../lib/update-policy";
 import { shouldRequestReview } from "../lib/review-policy";
 import { canDeleteAccount, isPushCopySafe } from "../lib/policy";
 import { validateGoalDraft } from "../lib/goal-validation";
-import { requireCreditedStorePurchase } from "../lib/store-purchase-result";
+import {
+  parseStorePurchaseResolution,
+  purchaseMatchesIntent,
+  requireCreditedStorePurchase,
+} from "../lib/store-purchase-result";
 
 describe("모바일 앱 기능 계약", () => {
   it("TC-APP-06-2 /g 공개 목표는 앱으로 라우팅하지 않고 웹 결제를 보존한다", () => {
@@ -54,12 +58,39 @@ describe("모바일 앱 기능 계약", () => {
     expect(clientFinishesStoreTransaction("APPLE")).toBe(true);
   });
 
-  it("TC-APP-02-18 환불 대기는 성공 결과가 아니며 기존 구매 문제 안내를 쓴다", () => {
-    expect(() => requireCreditedStorePurchase({
+  it("TC-APP-02-18 Apple 환불 대기는 공식 신청 경로를 안내한다", () => {
+    const result = parseStorePurchaseResolution({
       purchase_id: 91,
       status: "REFUND_PENDING",
       resolution_method: "APPLE_MANUAL",
-    })).toThrow("결제 확인이 끝나지 않았어요. 잠시 후 다시 확인해 주세요.");
+    });
+    expect(() => requireCreditedStorePurchase(result, "APPLE"))
+      .toThrow("reportaproblem.apple.com에서 Apple 환불을 신청해 주세요.");
+  });
+
+  it("TC-APP-02-19 Google 환불 대기는 사람 확인 뒤 환불을 안내한다", () => {
+    const result = parseStorePurchaseResolution({
+      purchase_id: 92,
+      status: "REFUND_PENDING",
+      resolution_method: "GOOGLE_MANUAL",
+    });
+    expect(() => requireCreditedStorePurchase(result, "GOOGLE_PLAY"))
+      .toThrow("해낼게가 확인한 뒤 환불해 드릴게요.");
+  });
+
+  it("TC-APP-02-20 Apple은 이번 구매 의도의 appAccountToken 거래만 받는다", () => {
+    expect(purchaseMatchesIntent(
+      { productId: "haenael.cheer.clover.1", appAccountToken: "old-intent" },
+      "haenael.cheer.clover.1",
+      "APPLE",
+      "new-intent",
+    )).toBe(false);
+    expect(purchaseMatchesIntent(
+      { productId: "haenael.cheer.clover.1", appAccountToken: "new-intent" },
+      "haenael.cheer.clover.1",
+      "APPLE",
+      "new-intent",
+    )).toBe(true);
   });
 
   it("TC-APP-07-1 리뷰 정상 경로: 응원 3건 이상 첫 워드맵에서 요청한다", () => {

@@ -235,6 +235,14 @@ Deno.test("TC-APP-03-6 채널을 다시 꺼도 자동 환불 없이 기존 운�
   }]);
 });
 
+Deno.test("TC-APP-03-7 환불 대기 알림 전달 실패를 호출자에게 돌려준다", async () => {
+  const delivered = await reportStoreRefundPending(
+    () => Promise.resolve(false),
+    { purchaseId: 913, provider: "APPLE", resolutionMethod: "APPLE_MANUAL" },
+  );
+  assertEquals(delivered, false);
+});
+
 Deno.test("TC-APP-01-4 Google 명시적 CANCELLED만 확정 거절한다", () => {
   let error: unknown;
   try {
