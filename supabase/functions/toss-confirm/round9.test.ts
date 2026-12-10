@@ -289,6 +289,8 @@ Deno.test(
     const orderId = "round9-concurrent-refresh";
     const paymentKey = "round9-concurrent-refresh-key";
     let confirmAttempts = 0;
+    let creditAttempts = 0;
+    let phoneLookups = 0;
     const donePayment = {
       paymentKey,
       orderId,
@@ -319,6 +321,7 @@ Deno.test(
       if (url.includes("/rest/v1/rpc/credit_purchase")) {
         const action = String(JSON.parse(String(init?.body)).p_action);
         actions.push(action);
+        if (action === "CREDIT") creditAttempts += 1;
         return Promise.resolve(
           new Response(
             JSON.stringify(
@@ -329,6 +332,7 @@ Deno.test(
                   member_id: "member-round9",
                   goal_title: "동시 목표",
                   display_name: "응원자",
+                  is_replay: creditAttempts > 1,
                 }]
                 : [{ operation_status: "VERIFYING" }],
             ),
@@ -337,6 +341,15 @@ Deno.test(
               headers: { "content-type": "application/json" },
             },
           ),
+        );
+      }
+      if (url.includes("/rest/v1/member?")) {
+        phoneLookups += 1;
+        return Promise.resolve(
+          new Response(JSON.stringify({ phone: null }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
         );
       }
       if (url.includes("/rest/v1/rpc/lease_payment_conversion")) {
@@ -392,6 +405,7 @@ Deno.test(
       assertEquals(actions.filter((action) => action === "CANCELED").length, 0);
       assertEquals(actions.filter((action) => action === "BEGIN").length, 2);
       assertEquals(actions.filter((action) => action === "CREDIT").length, 2);
+      assertEquals(phoneLookups, 1);
     } finally {
       globalThis.fetch = realFetch;
     }

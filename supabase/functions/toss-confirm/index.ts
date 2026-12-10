@@ -337,6 +337,9 @@ export async function handleTossConfirm(req: Request) {
       error: { code: toPublicError(beginError?.message).code },
     });
   }
+  if (beginData[0].operation_status === "CANCELED") {
+    return json(409, { error: { code: "payment_canceled" } });
+  }
   let confirm;
   try {
     confirm = await toss.confirmPayment({ paymentKey, orderId, amount });
@@ -364,7 +367,8 @@ export async function handleTossConfirm(req: Request) {
         // A provider-confirmed absence is terminal. Authentication, rate-limit,
         // transport, 5xx, and malformed responses remain unknown and VERIFYING.
         terminal = lookupError instanceof TossPaymentLookupError &&
-          lookupError.status === 404;
+          lookupError.status === 404 &&
+          lookupError.code === "NOT_FOUND_PAYMENT";
         if (!terminal) {
           console.error(
             "[toss-confirm] Toss payment lookup after confirm failure failed:",
@@ -634,36 +638,39 @@ export async function handleTossConfirm(req: Request) {
   const confirmed = data[0];
   // 결제 확정(DB 커밋 직후) 관제 송신. idempotency_key 가 orderId 라 웹훅 경로와 중복돼도 한 건.
   firePay(orderId, amount);
-  await dispatchCheerReceivedNotification(
-    {
-      alimtalkConfigured: isAlimtalkConfigured(),
-      getMemberPhone: async (memberId) => {
-        const { data: member, error: phoneError } = await supabase
-          .from("member")
-          .select("phone")
-          .eq("id", memberId)
-          .maybeSingle();
-        return {
-          phone: typeof member?.phone === "string" ? member.phone : null,
-          error: phoneError?.message,
-        };
+  if (confirmed.is_replay !== true) {
+    await dispatchCheerReceivedNotification(
+      {
+        alimtalkConfigured: isAlimtalkConfigured(),
+        getMemberPhone: async (memberId) => {
+          const { data: member, error: phoneError } = await supabase
+            .from("member")
+            .select("phone")
+            .eq("id", memberId)
+            .maybeSingle();
+          return {
+            phone: typeof member?.phone === "string" ? member.phone : null,
+            error: phoneError?.message,
+          };
+        },
+        invokeNotify: async (payload) => {
+          const notifyInternalToken = Deno.env.get("NOTIFY_INTERNAL_TOKEN") ??
+            "";
+          const { data: notifyData, error: notifyError } = await supabase
+            .functions.invoke("notify", {
+              headers: { "x-notify-internal-token": notifyInternalToken },
+              body: payload,
+            });
+          return { data: notifyData, error: notifyError?.message };
+        },
       },
-      invokeNotify: async (payload) => {
-        const notifyInternalToken = Deno.env.get("NOTIFY_INTERNAL_TOKEN") ?? "";
-        const { data: notifyData, error: notifyError } = await supabase
-          .functions.invoke("notify", {
-            headers: { "x-notify-internal-token": notifyInternalToken },
-            body: payload,
-          });
-        return { data: notifyData, error: notifyError?.message };
+      {
+        memberId: confirmed.member_id,
+        displayName: confirmed.display_name,
+        goalTitle: confirmed.goal_title,
       },
-    },
-    {
-      memberId: confirmed.member_id,
-      displayName: confirmed.display_name,
-      goalTitle: confirmed.goal_title,
-    },
-  );
+    );
+  }
 
   const conversionDelivery = await leaseBrowserConversion(
     supabase,

@@ -147,8 +147,9 @@ export async function handleTossWebhook(
   }
 
   const incoming = body.data as Record<string, unknown>;
-  const paymentKey =
-    typeof incoming.paymentKey === "string" ? incoming.paymentKey : "";
+  const paymentKey = typeof incoming.paymentKey === "string"
+    ? incoming.paymentKey
+    : "";
   if (!paymentKey) return json(400, { error: "payment_key_required" });
 
   if (!deps.supabase || !deps.toss) {
@@ -209,14 +210,18 @@ export async function handleTossWebhook(
     return finish(json(502, { error: "verification_failed" }));
   }
 
-  const incomingOrderId =
-    typeof incoming.orderId === "string" ? incoming.orderId : null;
-  const incomingAmount =
-    typeof incoming.totalAmount === "number" ? incoming.totalAmount : null;
-  const incomingStatus =
-    typeof incoming.status === "string" ? incoming.status : null;
-  const incomingMerchantId =
-    typeof incoming.mId === "string" ? incoming.mId : null;
+  const incomingOrderId = typeof incoming.orderId === "string"
+    ? incoming.orderId
+    : null;
+  const incomingAmount = typeof incoming.totalAmount === "number"
+    ? incoming.totalAmount
+    : null;
+  const incomingStatus = typeof incoming.status === "string"
+    ? incoming.status
+    : null;
+  const incomingMerchantId = typeof incoming.mId === "string"
+    ? incoming.mId
+    : null;
   const identityMismatch =
     (incomingOrderId !== null && payment.orderId !== incomingOrderId) ||
     (incomingAmount !== null && payment.totalAmount !== incomingAmount) ||
@@ -227,8 +232,8 @@ export async function handleTossWebhook(
     (!deps.requireMerchantId &&
       incomingMerchantId !== null &&
       payment.mId !== incomingMerchantId);
-  const statusMismatch =
-    incomingStatus !== null && payment.status !== incomingStatus;
+  const statusMismatch = incomingStatus !== null &&
+    payment.status !== incomingStatus;
 
   if (
     !identityMismatch &&
@@ -286,7 +291,10 @@ export async function handleTossWebhook(
         canceled = true;
       } catch (error) {
         cancelError = error instanceof Error ? error.message : "cancel_failed";
-        console.error("[toss-webhook] unsupported-method cancellation failed", error);
+        console.error(
+          "[toss-webhook] unsupported-method cancellation failed",
+          error,
+        );
       }
 
       const { error: compensationError } = await supabase.rpc(
@@ -335,22 +343,73 @@ export async function handleTossWebhook(
       p_reference: payment.orderId,
       p_secret: null,
     };
-    const { error: beginError } = await supabase.rpc("credit_purchase", {
-      ...common,
-      p_action: "BEGIN",
-      p_payload: {
-        payment_key: payment.paymentKey,
-        amount_krw: payment.totalAmount,
+    const { data: beginData, error: beginError } = await supabase.rpc(
+      "credit_purchase",
+      {
+        ...common,
+        p_action: "BEGIN",
+        p_payload: {
+          payment_key: payment.paymentKey,
+          amount_krw: payment.totalAmount,
+        },
       },
-    });
+    );
     if (beginError) {
       await sendSlackAlert({
         event: "payment_reconcile_failed",
         severity: "critical",
         summary: "DONE webhook credit operation could not start",
-        fields: { orderId: payment.orderId, code: beginError.code ?? "unknown" },
+        fields: {
+          orderId: payment.orderId,
+          code: beginError.code ?? "unknown",
+        },
       });
       return finish(json(500, { error: "payment_reconcile_failed" }));
+    }
+    const beginRow = Array.isArray(beginData)
+      ? beginData[0] as Record<string, unknown> | undefined
+      : beginData as Record<string, unknown> | undefined;
+    if (beginRow?.operation_status === "CANCELED") {
+      try {
+        await toss.cancelPayment(
+          payment.paymentKey,
+          "해낼게에서 이미 종결된 주문의 늦은 승인 자동 취소",
+        );
+      } catch (error) {
+        await sendSlackAlert({
+          event: "payment_reconcile_failed",
+          severity: "critical",
+          summary:
+            "Canceled credit operation received DONE but provider cancellation failed",
+          fields: { orderId: payment.orderId },
+        });
+        console.error(
+          "[toss-webhook] canceled-operation compensation failed",
+          error,
+        );
+        return finish(json(500, { error: "manual_reconcile_required" }));
+      }
+      const { error: compensationError } = await supabase.rpc(
+        "record_payment_compensation",
+        {
+          p_order_id: payment.orderId,
+          p_payment_key: payment.paymentKey,
+          p_amount_krw: payment.totalAmount,
+          p_target_status: "CANCELED",
+          p_detail: {
+            source: "toss-webhook",
+            reason: "credit_operation_already_canceled",
+          },
+        },
+      );
+      if (compensationError) {
+        return finish(json(500, { error: "cancel_reconcile_failed" }));
+      }
+      return finish(json(200, {
+        processed: true,
+        compensated: true,
+        status: "CANCELED",
+      }));
     }
     const { error } = await supabase.rpc("credit_purchase", {
       ...common,

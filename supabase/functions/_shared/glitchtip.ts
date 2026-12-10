@@ -1,9 +1,11 @@
 import * as Sentry from "npm:@sentry/deno@11.18.0";
 
-const RELEASE = "haenael-ge@2.4.5";
-const SENSITIVE_KEY = /(?:^|_)(?:authorization|cookie|cookies|header|headers|query_string|token|access_token|refresh_token|password|passwd|secret|email|phone|mobile|session|user|username|ip_address)(?:$|_)/i;
+const DEFAULT_RELEASE = "haenael-ge@unversioned";
+const SENSITIVE_KEY =
+  /(?:^|_)(?:authorization|cookie|cookies|header|headers|query_string|token|access_token|refresh_token|password|passwd|secret|email|phone|mobile|session|user|username|ip_address)(?:$|_)/i;
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
-const KOREAN_PHONE = /(?:\+?82[- ]?0?1[016789]|01[016789])[- ]?\d{3,4}[- ]?\d{4}/g;
+const KOREAN_PHONE =
+  /(?:\+?82[- ]?0?1[016789]|01[016789])[- ]?\d{3,4}[- ]?\d{4}/g;
 const BEARER = /Bearer\s+[A-Za-z0-9._~+/=-]+/gi;
 const JWT = /\b[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g;
 
@@ -49,13 +51,14 @@ export function scrubEdgeMonitoringEvent<T>(event: T): T {
 export function buildEdgeGlitchTipOptions(
   dsn: string | undefined,
   environmentSource?: string,
+  releaseSource?: string,
 ) {
   const normalizedDsn = dsn?.trim() || undefined;
   return {
     dsn: normalizedDsn,
     enabled: Boolean(normalizedDsn),
     environment: resolveEdgeMonitoringEnvironment(environmentSource),
-    release: RELEASE,
+    release: releaseSource?.trim() || DEFAULT_RELEASE,
     sampleRate: 1,
     tracesSampleRate: 0,
     autoSessionTracking: false,
@@ -71,6 +74,7 @@ export function shouldReportEdgeResponse(status: number) {
 const options = buildEdgeGlitchTipOptions(
   Deno.env.get("GLITCHTIP_DSN"),
   Deno.env.get("GLITCHTIP_ENVIRONMENT"),
+  Deno.env.get("GLITCHTIP_RELEASE"),
 );
 
 if (options.enabled) {

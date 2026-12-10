@@ -143,12 +143,57 @@ describe("Toss 웹훅 보안 경계", () => {
     });
   });
 
+  it("PAY-OK-03 이미 CANCELED인 적립 작업의 늦은 DONE은 공급자 결제를 취소한다", async () => {
+    const rpc = vi.fn((name: string, args: Record<string, unknown>) => {
+      if (name === "claim_toss_webhook") {
+        return Promise.resolve({ data: "claimed", error: null });
+      }
+      if (name === "credit_purchase" && args.p_action === "BEGIN") {
+        return Promise.resolve({
+          data: [{ operation_status: "CANCELED" }],
+          error: null,
+        });
+      }
+      return Promise.resolve({ data: null, error: null });
+    });
+    const cancelPayment = vi.fn().mockResolvedValue({ status: "CANCELED" });
+    const test = deps({
+      supabase: { rpc },
+      toss: {
+        getPayment: vi.fn().mockResolvedValue(payment()),
+        cancelPayment,
+      },
+    });
+
+    const response = await handleTossWebhook(
+      request({ paymentKey: PAYMENT_KEY, mId: MID }),
+      test.base,
+    );
+
+    expect(response.status).toBe(200);
+    expect(cancelPayment).toHaveBeenCalledWith(
+      PAYMENT_KEY,
+      "해낼게에서 이미 종결된 주문의 늦은 승인 자동 취소",
+    );
+    expect(rpc).toHaveBeenCalledWith(
+      "record_payment_compensation",
+      expect.objectContaining({ p_target_status: "CANCELED" }),
+    );
+    expect(rpc).not.toHaveBeenCalledWith(
+      "credit_purchase",
+      expect.objectContaining({ p_action: "CREDIT" }),
+    );
+  });
+
   it("G4-PAY-02 늦은 DONE webhook은 authoritative CANCELED 상태를 멱등 보존한다", async () => {
     const sendSlackAlert = vi.fn().mockResolvedValue(true);
     const test = deps({
       toss: {
         getPayment: vi.fn().mockResolvedValue(
-          payment({ status: "CANCELED", canceledAt: "2026-10-30T00:00:00+09:00" }),
+          payment({
+            status: "CANCELED",
+            canceledAt: "2026-10-30T00:00:00+09:00",
+          }),
         ),
         cancelPayment: vi.fn().mockResolvedValue({ status: "CANCELED" }),
       },
