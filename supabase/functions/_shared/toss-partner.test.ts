@@ -1,5 +1,9 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1";
-import { exchangeTossLogin, getTossOrderStatus } from "./toss-partner.ts";
+import {
+  exchangeTossLogin,
+  getTossOrderStatus,
+  normalizeTossStatusTime,
+} from "./toss-partner.ts";
 import { PurchaseProviderError } from "./purchase-provider-error.ts";
 
 function queuedFetch(payloads: unknown[]): typeof fetch {
@@ -105,4 +109,11 @@ Deno.test("TC-APP-01-4 TOSS_IAP ORDER_IN_PROGRESS 상태를 보존해 다음 검
       }))) as typeof fetch,
   );
   assertEquals(order.status, "ORDER_IN_PROGRESS");
+});
+
+Deno.test("TC-TOSS-04-5 시간대 없는 주문 상태 시각은 공식 KST로 해석한다", () => {
+  assertEquals(
+    normalizeTossStatusTime("2026-12-10T09:00:00"),
+    "2026-12-10T00:00:00.000Z",
+  );
 });

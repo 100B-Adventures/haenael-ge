@@ -74,6 +74,45 @@ BEGIN
     RAISE EXCEPTION 'refund_scope_mismatch' USING ERRCODE = '22023';
   END IF;
 
+  -- A provider-confirmed payment that was never credited has no clover to
+  -- reverse. Complete only its payment, verification, and refund records.
+  IF v_purchase.cheer_id IS NULL THEN
+    v_result_status := CASE
+      WHEN v_total_refunded_clover = v_purchase.clover_amount THEN 'REFUNDED'
+      ELSE 'REFUND_PENDING'
+    END;
+    UPDATE public.store_purchase
+    SET status = v_result_status,
+        refunded_amount_minor = v_total_refunded_amount,
+        refunded_clover_amount = v_total_refunded_clover,
+        refunded_at = CASE WHEN v_result_status = 'REFUNDED'
+          THEN COALESCE(refunded_at, now()) ELSE refunded_at END,
+        updated_at = now()
+    WHERE id = v_purchase.id;
+    INSERT INTO public.store_purchase_event(
+      purchase_id, provider, provider_event_id, provider_transaction_id,
+      refund_transaction_id, event_type, refund_amount_minor, currency,
+      refund_scope, occurred_at, normalization_status, payload_hash, result_code
+    ) VALUES (
+      v_purchase.id, p_provider, p_provider_event_id, p_provider_transaction_id,
+      p_refund_transaction_id, 'REFUND', v_refund_amount, v_purchase.currency,
+      v_expected_scope, COALESCE(p_occurred_at, now()), 'VERIFIED', p_payload_hash,
+      v_result_status
+    );
+    UPDATE public.store_refund_case AS refund_case
+    SET status = CASE WHEN v_result_status = 'REFUNDED' THEN 'COMPLETED' ELSE refund_case.status END,
+        completed_at = CASE WHEN v_result_status = 'REFUNDED'
+          THEN COALESCE(refund_case.completed_at, now()) ELSE refund_case.completed_at END,
+        updated_at = now()
+    WHERE refund_case.purchase_id = v_purchase.id;
+    UPDATE public.purchase_credit_operation
+    SET status = v_result_status,
+        settled_at = COALESCE(settled_at, now()), updated_at = now()
+    WHERE store_intent_id = v_purchase.intent_id;
+    RETURN QUERY SELECT v_purchase.id, v_result_status, 0, 0, false;
+    RETURN;
+  END IF;
+
   SELECT g.member_id INTO v_owner_id FROM public.goal AS g WHERE g.id = v_purchase.goal_id;
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended('cashout_member:' || v_owner_id::text, 0)

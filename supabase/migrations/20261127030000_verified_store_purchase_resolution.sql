@@ -25,7 +25,7 @@ CREATE TABLE public.store_refund_case (
     REFERENCES public.store_purchase(id) ON DELETE RESTRICT,
   provider text NOT NULL CHECK (provider IN ('APPLE', 'GOOGLE_PLAY', 'TOSS_IAP')),
   resolution_method text NOT NULL CHECK (
-    resolution_method IN ('GOOGLE_API', 'APPLE_MANUAL', 'TOSS_MANUAL', 'PROVIDER_CONFIRMED')
+    resolution_method IN ('GOOGLE_MANUAL', 'APPLE_MANUAL', 'TOSS_MANUAL', 'PROVIDER_CONFIRMED')
   ),
   reason text NOT NULL CHECK (
     reason IN ('GOAL_UNAVAILABLE', 'ACCOUNT_DELETION', 'CHANNEL_DISABLED', 'PROVIDER_REFUNDED')
@@ -50,6 +50,26 @@ CREATE INDEX store_refund_case_work_idx
 ALTER TABLE public.store_refund_case ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.store_refund_case FROM PUBLIC, anon, authenticated;
 GRANT ALL ON TABLE public.store_refund_case TO service_role;
+
+CREATE OR REPLACE FUNCTION public.protect_terminal_purchase_credit_operation()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF (OLD.status = 'CREDITED' AND NEW.status <> 'CREDITED')
+     OR (OLD.status = 'REFUND_PENDING' AND NEW.status NOT IN ('REFUND_PENDING', 'REFUNDED'))
+     OR (OLD.status = 'REFUNDED' AND NEW.status <> 'REFUNDED') THEN
+    RAISE EXCEPTION 'payment_confirmation_terminal' USING ERRCODE = '55000';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS protect_terminal_purchase_credit_operation
+  ON public.purchase_credit_operation;
+CREATE TRIGGER protect_terminal_purchase_credit_operation
+BEFORE UPDATE OF status ON public.purchase_credit_operation
+FOR EACH ROW EXECUTE FUNCTION public.protect_terminal_purchase_credit_operation();
 
 CREATE OR REPLACE FUNCTION public.account_deletion_reclaim_welcome_clover(
   p_member_id uuid
@@ -289,12 +309,12 @@ BEGIN
   UPDATE public.purchase_credit_operation
   SET status = 'RECOVERY_REQUIRED', provider_verified_at = COALESCE(provider_verified_at, now()),
       settled_at = NULL, updated_at = now()
-  WHERE operation_key = v_operation_key AND status <> 'CREDITED';
+  WHERE operation_key = v_operation_key
+    AND status NOT IN ('CREDITED', 'REFUND_PENDING', 'REFUNDED');
 
   v_eligible := NOT COALESCE((p_payload->>'provider_refunded')::boolean, false)
     AND v_goal.status = 'ACTIVE'
     AND v_goal.deleted_at IS NULL
-    AND v_goal.due_date >= current_date
     AND EXISTS (
       SELECT 1 FROM public.member AS supporter
       WHERE supporter.id = v_intent.supporter_member_id AND supporter.deleted_at IS NULL
@@ -306,6 +326,7 @@ BEGIN
     AND NOT EXISTS (
       SELECT 1 FROM public.account_deletion_job AS deletion_job
       WHERE deletion_job.member_id IN (v_intent.supporter_member_id, v_goal.member_id)
+        AND deletion_job.status IN ('EXTERNAL_REVOKED', 'DATA_DELETED', 'AUTH_DELETED')
     )
     AND EXISTS (
       SELECT 1 FROM public.app_channel_release_gate AS gate
@@ -338,6 +359,7 @@ BEGIN
     WHEN EXISTS (
       SELECT 1 FROM public.account_deletion_job AS deletion_job
       WHERE deletion_job.member_id IN (v_intent.supporter_member_id, v_goal.member_id)
+        AND deletion_job.status IN ('EXTERNAL_REVOKED', 'DATA_DELETED', 'AUTH_DELETED')
     ) OR EXISTS (
       SELECT 1 FROM public.member AS deleted_member
       WHERE deleted_member.id IN (v_intent.supporter_member_id, v_goal.member_id)
@@ -355,7 +377,7 @@ BEGIN
     WHEN COALESCE((p_payload->>'provider_refunded')::boolean, false)
       THEN 'PROVIDER_CONFIRMED'
     ELSE CASE p_channel
-    WHEN 'GOOGLE_PLAY' THEN 'GOOGLE_API'
+    WHEN 'GOOGLE_PLAY' THEN 'GOOGLE_MANUAL'
     WHEN 'APPLE' THEN 'APPLE_MANUAL'
     ELSE 'TOSS_MANUAL'
     END

@@ -14,6 +14,7 @@ import { Buffer } from "node:buffer";
 import { getTossOrderStatus } from "../_shared/toss-partner.ts";
 import { withRegionHeader } from "../_shared/region.ts";
 import { serveWithGlitchTip } from "../_shared/glitchtip.ts";
+import { sendSlackAlert, type SlackAlert } from "../_shared/slack.ts";
 
 type Provider = "APPLE" | "GOOGLE_PLAY" | "TOSS_IAP";
 type Environment = "SANDBOX" | "PRODUCTION";
@@ -53,7 +54,6 @@ interface VerifiedPurchase {
   googleSettlement?: {
     packageName: string;
     purchaseToken: string;
-    orderId: string;
     accessToken: string;
   };
 }
@@ -129,15 +129,6 @@ export function googleConsumeEndpoint(
     }:consume`;
 }
 
-export function googleRefundEndpoint(
-  packageName: string,
-  orderId: string,
-): string {
-  return `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${
-    encodeURIComponent(packageName)
-  }/orders/${encodeURIComponent(orderId)}:refund`;
-}
-
 export function normalizeGoogleProductPurchase(
   purchase: Record<string, unknown>,
   binding: GooglePurchaseBinding,
@@ -203,20 +194,6 @@ export async function settleGoogleConsumablePurchase(
   const errorBody = await response.text();
   if (response.status === 400 && /already.?consum/i.test(errorBody)) return;
   throw new Error("google_consume_failed");
-}
-
-export async function requestGooglePurchaseRefund(
-  fetcher: typeof fetch,
-  packageName: string,
-  orderId: string,
-  accessToken: string,
-): Promise<void> {
-  const response = await fetcher(googleRefundEndpoint(packageName, orderId), {
-    method: "POST",
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  if (response.ok || response.status === 409) return;
-  throw providerHttpFailure("google_refund_failed", response.status);
 }
 
 function decodeBase64(value: string): Buffer {
@@ -370,9 +347,6 @@ export async function verifyGoogle(
     throw providerHttpFailure("invalid_receipt", response.status);
   }
   const purchase = await response.json() as Record<string, unknown>;
-  if (typeof purchase.orderId !== "string" || !purchase.orderId) {
-    throw new PurchaseProviderError("provider_unavailable", "RETRYABLE");
-  }
   return {
     ...normalizeGoogleProductPurchase(purchase, {
       purchaseToken: input.receipt,
@@ -383,10 +357,38 @@ export async function verifyGoogle(
     googleSettlement: {
       packageName,
       purchaseToken: input.receipt,
-      orderId: purchase.orderId,
       accessToken: token,
     },
   };
+}
+
+export async function reportStoreRefundPending(
+  sender: (alert: SlackAlert) => Promise<boolean>,
+  details: {
+    purchaseId: number;
+    provider: Provider;
+    resolutionMethod: string | null;
+  },
+): Promise<void> {
+  console.warn("[store-refund-pending]", {
+    purchase_id: details.purchaseId,
+    provider: details.provider,
+    resolution_method: details.resolutionMethod,
+  });
+  try {
+    await sender({
+      event: "store_refund_pending",
+      severity: "critical",
+      summary: "스토어 결제 환불 처리가 사람 승인을 기다리고 있습니다.",
+      fields: {
+        purchase_id: details.purchaseId,
+        provider: details.provider,
+        resolution_method: details.resolutionMethod,
+      },
+    });
+  } catch (error) {
+    console.error("[store-refund-pending] alert failed", error);
+  }
 }
 
 export async function verifyToss(
@@ -610,30 +612,12 @@ export async function handleVerifyStorePurchase(
       });
     }
     if (row.operation_status === "REFUND_PENDING") {
-      if (verified.googleSettlement && row.report_status === "GOOGLE_API") {
-        try {
-          await requestGooglePurchaseRefund(
-            fetch,
-            verified.googleSettlement.packageName,
-            verified.googleSettlement.orderId,
-            verified.googleSettlement.accessToken,
-          );
-          await admin.rpc("mark_store_refund_attempt", {
-            p_purchase_id: row.purchase_id,
-            p_status: "SUBMITTED",
-            p_error_code: null,
-          });
-        } catch (refundError) {
-          await admin.rpc("mark_store_refund_attempt", {
-            p_purchase_id: row.purchase_id,
-            p_status: "RETRY_REQUIRED",
-            p_error_code: refundError instanceof Error
-              ? refundError.message
-              : "google_refund_failed",
-          });
-        }
-      }
       creditCompleted = true;
+      await reportStoreRefundPending(sendSlackAlert, {
+        purchaseId: row.purchase_id,
+        provider: parsed.provider,
+        resolutionMethod: row.report_status ?? null,
+      });
       return json(202, {
         data: {
           purchase_id: row.purchase_id,

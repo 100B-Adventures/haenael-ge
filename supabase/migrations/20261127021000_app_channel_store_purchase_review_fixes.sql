@@ -83,6 +83,19 @@ BEGIN
   WHERE id = p_goal_id AND status = 'ACTIVE' AND deleted_at IS NULL;
   IF v_goal_owner IS NULL THEN RAISE EXCEPTION 'goal_not_found' USING ERRCODE = 'P0002'; END IF;
   IF v_goal_owner = v_uid THEN RAISE EXCEPTION 'self_support_forbidden' USING ERRCODE = '22023'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.member AS participant
+    WHERE participant.id = v_uid AND participant.deleted_at IS NULL
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.member AS participant
+    WHERE participant.id = v_goal_owner AND participant.deleted_at IS NULL
+  ) OR EXISTS (
+    SELECT 1 FROM public.account_deletion_job AS deletion_job
+    WHERE deletion_job.member_id IN (v_uid, v_goal_owner)
+      AND deletion_job.status IN ('EXTERNAL_REVOKED', 'DATA_DELETED', 'AUTH_DELETED')
+  ) THEN
+    RAISE EXCEPTION 'account_deletion_in_progress' USING ERRCODE = '55000';
+  END IF;
 
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended('store_purchase_intent:' || v_uid::text || ':' || p_request_key, 0)

@@ -1,10 +1,9 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
   googleConsumeEndpoint,
-  googleRefundEndpoint,
   handleVerifyStorePurchase,
   normalizeGoogleProductPurchase,
-  requestGooglePurchaseRefund,
+  reportStoreRefundPending,
   runCreditOperation,
   settleGoogleConsumablePurchase,
   tossIapEnvironment,
@@ -211,23 +210,29 @@ Deno.test("TC-APP-02-4 적립 뒤 Google 소모품 consume을 서버에서 POST�
   assertEquals(request?.headers.get("Authorization"), "Bearer access-token");
 });
 
-Deno.test("TC-APP-03-6 적립 불가 정상 결제는 Google orders.refund를 POST한다", async () => {
-  assertEquals(
-    googleRefundEndpoint("com.haenael.app", "GPA.1234-5678"),
-    "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/com.haenael.app/orders/GPA.1234-5678:refund",
-  );
-  let request: Request | undefined;
-  await requestGooglePurchaseRefund(
-    (input, init) => {
-      request = new Request(input, init);
-      return Promise.resolve(new Response(null, { status: 200 }));
+Deno.test("TC-APP-03-6 채널을 다시 꺼도 자동 환불 없이 기존 운영 알림에 싣는다", async () => {
+  const alerts: unknown[] = [];
+  await reportStoreRefundPending(
+    (alert) => {
+      alerts.push(alert);
+      return Promise.resolve(true);
     },
-    "com.haenael.app",
-    "GPA.1234-5678",
-    "access-token",
+    {
+      purchaseId: 912,
+      provider: "GOOGLE_PLAY",
+      resolutionMethod: "GOOGLE_MANUAL",
+    },
   );
-  assertEquals(request?.method, "POST");
-  assertEquals(request?.headers.get("Authorization"), "Bearer access-token");
+  assertEquals(alerts, [{
+    event: "store_refund_pending",
+    severity: "critical",
+    summary: "스토어 결제 환불 처리가 사람 승인을 기다리고 있습니다.",
+    fields: {
+      purchase_id: 912,
+      provider: "GOOGLE_PLAY",
+      resolution_method: "GOOGLE_MANUAL",
+    },
+  }]);
 });
 
 Deno.test("TC-APP-01-4 Google 명시적 CANCELLED만 확정 거절한다", () => {

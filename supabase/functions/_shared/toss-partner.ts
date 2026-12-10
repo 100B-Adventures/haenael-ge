@@ -30,6 +30,17 @@ export interface TossOrderStatus {
 
 type FetchLike = typeof fetch;
 
+export function normalizeTossStatusTime(value: string): string {
+  const withZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)
+    ? value
+    : `${value}+09:00`;
+  const parsed = new Date(withZone);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new PurchaseProviderError("provider_unavailable", "RETRYABLE");
+  }
+  return parsed.toISOString();
+}
+
 function mtlsFetch(): FetchLike {
   const certChain = Deno.env.get("TOSS_PARTNER_MTLS_CERT");
   const privateKey = Deno.env.get("TOSS_PARTNER_MTLS_KEY");
@@ -129,6 +140,6 @@ export async function getTossOrderStatus(
     orderId,
     sku: order.sku,
     status: status as TossOrderStatus["status"],
-    statusDeterminedAt: order.statusDeterminedAt,
+    statusDeterminedAt: normalizeTossStatusTime(order.statusDeterminedAt),
   };
 }

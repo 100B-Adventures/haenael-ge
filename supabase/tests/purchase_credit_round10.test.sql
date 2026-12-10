@@ -104,10 +104,10 @@ SELECT * FROM public.credit_purchase(
   ),NULL
 );
 SELECT is(public.request_account_deletion('00000000-0000-0000-0000-000000000253'),
-  'BLOCKED_PENDING_PAYMENT', 'TC-APP-09-18 실제 결제자의 미결 검증 작업은 기한 뒤에도 탈퇴를 막는다');
+  'REQUESTED', 'TC-APP-09-18 결제자 본인의 미확인 작업도 만료+24시간 뒤 탈퇴를 막지 않는다');
 SELECT is((SELECT status FROM public.purchase_credit_operation
   WHERE operation_key='APPLE:10000000-0000-0000-0000-000000000022'),
-  'VERIFYING', 'TC-APP-09-18 결제자 소유 검증 작업은 목표 주인용 만료 정리에서 제외한다');
+  'CANCELED', 'TC-APP-09-18 결제자 소유 미확인 작업도 같은 만료 규칙으로 종결한다');
 
 SELECT is((SELECT operation_status FROM public.credit_purchase(
   'BEGIN','GOOGLE_PLAY','10000000-0000-0000-0000-000000000023',

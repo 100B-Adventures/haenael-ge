@@ -106,7 +106,7 @@ SELECT is((SELECT operation_status FROM r11_closed),'REFUND_PENDING',
   'TC-APP-01-5 마감 목표의 정상 결제는 환불 처리 기록으로 종결한다');
 SELECT is((SELECT reason FROM public.store_refund_case
   WHERE purchase_id=(SELECT purchase_id FROM r11_closed)),'GOAL_UNAVAILABLE',
-  'TC-APP-01-5 마감 사유와 Google 자동 환불 대기를 기록한다');
+  'TC-APP-01-5 마감 사유와 Google 수동 환불 처리 대기를 기록한다');
 
 SELECT * FROM public.resolve_verified_store_purchase(
   'GOOGLE_PLAY','11100000-0000-0000-0000-000000000002',jsonb_build_object(
