@@ -1,5 +1,13 @@
 # QA Tracker — haenael-ge
 
+## 2026-12-10 앱 채널 결제 정확성 13회차 보정 (builder 시험 PASS, 독립 QA 대기)
+
+- **✅ 차단, 환불 안내와 거래 종결**: Apple은 `reportaproblem.apple.com`에서 구매자가 직접 환불을 신청하도록 안내하고, Google Play와 Apps in Toss는 해낼게 확인 뒤 환불된다고 안내한다. 서버의 환불 처리 대기 기록이 성공한 뒤 Apple 거래를 finish하고 로컬 큐를 지운다. 새 구매는 Apple `appAccountToken`이 일치하는 거래만 받는다.
+- **✅ M-1, 결제 잠금 순서**: 앱과 웹 모두 두 회원 UUID를 정렬한 `member_settlement` advisory lock을 먼저 잡고 결제·목표 행을 잠근다. 역할 순서를 반대로 준 로컬 DB 두 세션이 모두 잠금 2개를 얻고 각각 `ROLLBACK`했으며 교착과 잠금 시간 초과는 0건이다.
+- **✅ M-2, 시험 구매 적립**: 허용되는 출시 설정 3조합에서 Apple sandbox 거래는 모두 응원 성공으로 끝나고 환불 처리 대기 0건이다. `store_purchase.environment=SANDBOX`는 잔액, 수익 원장, 환전 가능 시점을 만들지 않으며 공급자 환불도 실제 잔액을 차감하지 않는다. 운영 채널 OFF 실결제는 D-064대로 적립하지 않는다.
+- **✅ minor**: 환불 처리 대기 재생 요청의 Slack 중복을 막고, Slack 전달 실패를 구조화 로그에 남기며, 사람 승인 뒤 상태 변경 명령과 Apple 공식 절차를 운영 문서에 추가했다.
+- **✅ 로컬 증거**: 모바일 Vitest 24/24, Apps in Toss Vitest 5/5, Deno 13/13, 두 클라이언트 TypeScript, purchase·account_deletion·store pgTAP 10파일 180/180 PASS. 각 DB 시험은 현재 마이그레이션을 한 트랜잭션에 적용한 뒤 `ROLLBACK`했고 로컬 DB를 029 시작 상태로 재확인했다. 독립 QA와 운영 반영 전까지 최종 판정은 NG다.
+
 ## 2026-12-10 앱 채널 결제 정확성 12회차 보정 (builder 시험 PASS, 독립 QA 대기)
 
 - **✅ 차단 1, 미적립 거래 환불**: `cheer_id`가 없는 거래는 구매·검증 작업·환불 처리 대기 기록만 종결하고 목표 주인의 잔액과 원장은 건드리지 않는다.

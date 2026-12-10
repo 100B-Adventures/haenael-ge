@@ -1,5 +1,15 @@
 # 해낼게 V2 소셜 바이럴 루프 build 로그
 
+## 2026-12-10 앱 채널 결제 정확성 13회차 수정
+
+- Apple 환불 처리 대기는 서버 기록 성공 뒤 StoreKit 거래를 finish하고 로컬 큐를 지운다. 새 구매 중에는 상품 ID와 `appAccountToken`이 모두 현재 구매 의도와 맞는 거래만 받는다. 안내 문구는 Apple 본인 신청과 Google Play·Apps in Toss 사람 확인 뒤 환불을 구분한다.
+- 앱과 웹 결제는 두 회원 UUID를 정렬한 `member_settlement` advisory lock을 먼저 잡고 행 잠금을 잡는다. 역방향 역할로 시작한 로컬 DB 두 세션이 같은 순서로 잠금을 얻고 각각 `ROLLBACK`했으며 교착과 잠금 시간 초과는 없었다.
+- Apple sandbox 구매는 허용되는 출시 설정 3조합에서 모두 `CREDITED` 응원으로 보인다. 다만 잔액, 수익 원장, 환전 가능 시점은 만들지 않고 sandbox 환불도 실제 잔액을 차감하지 않는다. 운영 채널 OFF 실결제는 D-064대로 환불 처리 대기에 남는다.
+- 환불 처리 대기 재생은 Slack 알림을 다시 보내지 않는다. 알림 sender가 `false`를 반환하면 함수 로그에 실패를 남긴다. 운영 문서는 Apple 공식 신청 경로와 사람 승인 뒤 `mark_store_refund_attempt` 실행 순서를 적는다.
+- 표적 시험은 모바일 Vitest 24/24, Apps in Toss Vitest 5/5, Deno 13/13, 모바일·Apps in Toss TypeScript, purchase·account_deletion·store pgTAP 10파일 180/180 PASS다. DB 시험은 현재 마이그레이션과 시험을 한 트랜잭션에서 실행하고 매번 `ROLLBACK`했다. 로그는 `.goal/runs/app-channels-round13/`이다. 전체 회귀, 초기화 DB, 실기기, 실제 공급자 거래, 운영 배포는 미검증이다.
+
+> STAMP: 2026-12-10 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=D-064·D-066, PRD AC-APP-01·09, 13회차 리뷰, Apple 공식 환불·StoreKit 문서, Google Play 시험 결제 문서, 로컬 계약 시험 · 고민=심사 성공은 보존하면서 무료 거래가 실제 수익 잔액에 섞이지 않도록 결제 기록과 환전 원장을 분리했다.
+
 ## 2026-12-10 앱 채널 결제 정확성 12회차 수정
 
 - 확정 거절 분류를 `_shared/purchase-provider-error.ts` 한 곳에 모았다. Apple API의 HTTP 오류와 온라인 인증서 확인 통신 오류, Google·Toss의 HTTP 오류, 결제 대기는 재검증 대상으로 남긴다. 공급자 서명 또는 응답 본문이 명시한 취소·실패·거래 귀속 불일치만 종결한다.
