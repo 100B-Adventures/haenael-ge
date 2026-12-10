@@ -2,6 +2,7 @@
 # product-state.template.md — 제품 레인 pipeline-state 런타임 상태 골격
 # `/pipeline init` 이 이 템플릿을 복사해 시드. 진실원은 이 파일.
 project: haenael-ge
+version_line: "2.5"   # 이 라인 산출물은 전부 2.5.x. release_train 2.5 (회장 2026-12-11 "너가 직접 버젼 다 맞추고")
 repo: /Users/sj/sj_code_master/haenael-ge
 pipeline_version: 1
 current_stage: plan            # plan|design|eng-design|build|qa|ship

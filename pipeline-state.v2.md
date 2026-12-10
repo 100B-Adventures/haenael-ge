@@ -4,6 +4,7 @@
 # v1 환전 라인은 pipeline-state.core.md 가 계속 소유한다. 두 파일은 서로 덮지 않는다.
 # 규약 = ~/.claude/standards/state-file-convention.md §라인
 project: haenael-ge
+version_line: "2.4"   # 이 라인 산출물은 전부 2.4.x. 운영 2.4.7 (회장 2026-12-11 "너가 직접 버젼 다 맞추고")
 line: v2
 repo: /Users/sj/sj_code_master/haenael-ge
 pipeline_version: 1
