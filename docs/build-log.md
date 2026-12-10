@@ -1,14 +1,14 @@
 # 해낼게 V2 소셜 바이럴 루프 build 로그
 
-## 2026-12-10 앱 채널 결제 정확성 11회차 수정
+## 2026-12-10 앱 채널 결제 정확성 12회차 수정
 
 - 확정 거절 분류를 `_shared/purchase-provider-error.ts` 한 곳에 모았다. Apple API의 HTTP 오류와 온라인 인증서 확인 통신 오류, Google·Toss의 HTTP 오류, 결제 대기는 재검증 대상으로 남긴다. 공급자 서명 또는 응답 본문이 명시한 취소·실패·거래 귀속 불일치만 종결한다.
-- 공급자가 정상 결제를 증명하면 취소·만료 의도도 `resolve_verified_store_purchase`가 한 트랜잭션에서 적립 또는 환불 처리 기록으로 종결한다. 마감 목표, 채널 비활성, 탈퇴 요청·완료 뒤 거래는 `store_refund_case`로 보존한다. Google은 `orders.refund`를 호출하고 Apple·Apps in Toss는 개인정보 최소 수동 처리 대기로 남긴다.
+- 공급자가 정상 결제를 증명하면 취소·만료 의도도 `resolve_verified_store_purchase`가 한 트랜잭션에서 적립 또는 환불 처리 기록으로 종결한다. 기한만 지난 `ACTIVE` 목표와 실제 삭제되지 않은 회원은 적립한다. 마감 목표, 채널 비활성, 되돌릴 수 없는 탈퇴 뒤 거래는 개인정보 최소 `store_refund_case`로 보존하며 Google·Apple·Apps in Toss 모두 사람 승인 전에는 환불 API를 호출하지 않는다.
 - 탈퇴는 별도 트랜잭션에서 환전 불가 웰컴 클로버만 먼저 회수한다. 실제로 번 잔액이 남으면 PRD v0.4.0 Q7대로 계속 차단한다. 공급자 확인 전 작업은 결제자와 목표 소유자 모두 intent 만료 24시간 뒤 닫되, 뒤늦은 정상 결제 증명은 다시 처리한다.
 - `confirm_cheer_payment`는 migration-first 호환을 위해 이번 릴리스에서 service_role만 실행할 수 있다. 호출 0건을 관찰한 뒤 별도 순방향 권한 회수 마이그레이션을 적용하는 절차를 `RELEASE.md`에 예고했다. 웹훅 선행 적립도 기존 응원 알림을 한 번 보낸다.
-- 표적 시험: Deno check 4개 진입점 PASS, Deno 38/38, Toss 웹훅 Vitest 11/11, 보안 TypeScript PASS, pgTAP 신규 18/18·공통 적립 18/18·알림 폴백 8/8 PASS. 로컬 DB에는 029·030 마이그레이션과 각 시험을 바깥 트랜잭션에서 적용하고 모두 `ROLLBACK`했다. 로그는 `.goal/runs/app-channels-round11/`이다. 전체 회귀, 초기화 DB, 실제 환불, 운영 배포는 미검증이다.
+- 표적 시험: Deno 28/28, 모바일 Vitest 22/22, 앱인토스 Vitest 5/5, 각 클라이언트 TypeScript, 자동 환불 호출 정적 검색 0건을 확인했다. purchase·account_deletion·store 계열 pgTAP 9파일 167/167은 현재 029·030 마이그레이션과 각 시험을 한 바깥 트랜잭션에서 적용한 뒤 모두 `ROLLBACK`했다. 로그는 `.goal/runs/app-channels-round12/`이다. 전체 회귀, 초기화 DB, 실제 공급자 거래, 운영 배포는 미검증이다.
 
-> STAMP: 2026-12-10 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=D-063·D-064, PRD AC-APP-01·09·v0.4.0 Q7, 11회차 리뷰, Apple·Google·Apps in Toss 공식 문서, 로컬 표적 시험 · 고민=정상 결제 증명을 계정·목표 상태와 무관하게 적립 또는 환불 기록 한 건으로 종결했다.
+> STAMP: 2026-12-10 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=D-063·D-064, PRD AC-APP-01·09·v0.4.0 Q7, 12회차 리뷰, Apple·Google·Apps in Toss 공식 문서, 로컬 표적 시험 · 고민=자동 환불을 없애면서 정상 결제는 적립하고 적립 불가능 거래만 사람 승인 대기로 보내는 경계를 고정했다.
 
 ## 2026-12-10 앱 채널 결제 정확성 10회차 수정
 
