@@ -10,6 +10,9 @@
 - 회장 원문: 11-25 23:33 "QA는 지금 E2E하는거 아니야? 무슨 텍스트가 보이는지 실제로 공유가 되는지, 심지어는 클릭이 되는지 안되는지조차 모르는게 말이됨?" · 11-27 01:29 "지금 이세션에서할거다했냐? 남았으면 codex 시켜 ios android 미니앱 근황은?" · 12-09 03:17 "뭐 아직도 할게 남았냐 너?"
 
 
+## 2026-12-10 20:09 KST · 웹 2.4.7 미리보기 확인
+- 관찰됨: https://haenael-nx80f8nv0-haenaelgeofficial-8330.vercel.app (Vercel 로그인 보호) health 2.4.7·7ee754d·database ok, 첫 화면·/updates·/privacy 200, connect-src 에 https://www.google.com 있음. 운영은 2.4.6 그대로.
+
 ## 2026-12-10 20:06 KST · 앱 13회차 리뷰 BLOCK(차단 1·major 2), CI 통과, 회장 보고
 - 앱: feat/app-channels-on-245-20261205 코드 7919524(CI 48531268356 success 4개), 리뷰 커밋 8371223. 13회차 남은 것: 차단 1(Apple 환불 대기자 안내 없음, apps/mobile/src/lib/store-purchase-result.ts:16-27), M-1(웹·앱 결제 잠금 순서 교착), M-2(sandbox 시험 구매가 실제 클로버로 적립). 문서 docs/qa/review-app-channels-on-245-v1.3.0-claude-opus-20261210-2004.md. 앱 채널은 꺼짐.
 - 웹 2.4.7: fix/csp-ga-247-20261210 7ee754d, CI 48500675545 success, 운영 미배포.
