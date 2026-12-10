@@ -101,7 +101,7 @@ export const COVER_CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
+    "authorization, x-client-info, apikey, content-type, x-app-version, x-app-deploy",
 };
 
 export function coverJson(status: number, body: unknown): Response {
@@ -118,6 +118,9 @@ export function coverErrorStatus(code: string): number {
   if (code === "file_too_large") return 413;
   if (code === "unsupported_media_type") return 415;
   if (code === "hash_mismatch" || code.startsWith("invalid_")) return 422;
-  if (code === "asset_not_reviewable") return 409;
+  if (
+    code === "asset_not_reviewable" || code === "asset_not_removable" ||
+    code === "asset_stale"
+  ) return 409;
   return 500;
 }

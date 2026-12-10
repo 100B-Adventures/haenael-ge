@@ -1,5 +1,210 @@
 # 해낼게 V2 소셜 바이럴 루프 build 로그
 
+## 2026-11-27 2.4.5 응원 문구 표시·GlitchTip
+
+- 운영 2.4.4 실측에서 390×664 응원 문구 bottom 538.9~548.6px가 고정 액션 top 482px 뒤에 가려진 것을 재현했다. 공개 목표 전용 CSS 모듈에서 커버·WHY·워드맵 예산을 8pt 계열로 축소해 전역 CSS를 늘리지 않았다.
+- Next.js browser·server·edge runtime은 `@sentry/nextjs@11.18.0`, Supabase Edge Functions 16개는 `@sentry/deno@11.18.0` 공통 래퍼를 사용한다. DSN 없음=비활성, 5xx·미처리 예외 전량, tracing·session 0, PII 제거, `production|preview`, `haenael-ge@2.4.5`를 계약으로 고정했다.
+- 현재 증거: 로컬 데이터 3개 이상 화면에서 Playwright 4/4(390×664·360×640, 일반·줄임 동작), 웹 계약 3/3, Edge 계약 3/3, 웹 TypeScript, Edge 진입점 16개 Deno check PASS. 전체 회귀·build·스모크는 아래 최종 보고에 갱신한다.
+- 경계: GlitchTip 프로젝 생성·DSN 등록·실수신, push·배포·운영 DB 쓰기는 실행하지 않았다.
+
+> STAMP: 2026-11-27 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=운영 좌표 실측, GlitchTip·Sentry·Deno 공식 문서, 로컬 Vitest·Deno·Playwright · 고민=DSN 없는 배포의 무오류 동작과 오류 원문의 PII 제거를 런타임 두 계층에서 같이 고정했다.
+
+## 2026-11-27 2.4.4 친구 목표 앱 안 알림
+
+- 구현: 생성 화면 → draft → 5인자 `create_goal`이 공개범위를 같은 INSERT에 저장한다. 목표 AFTER INSERT 트리거는 ACTIVE 친구별 `FRIEND_GOAL_CREATED` INAPP을 기록하며 `(수신자, 타입, 목표)` 멱등과 실패 격리를 적용했다. 알림 목록·배지·친구 목표 딥링크까지 연결했다.
+- 화면: 업로드 세로 표지는 공통 커버에서 상단 초점을 사용한다. 운영에서 빈 상자로 보인 원인은 워드맵 항목이 JavaScript 좌표 계산 전 `opacity:0`이던 CSS였다. 계산 전 정적 폴백을 표시하고 계산 뒤 기존 모션 배치로 전환한다.
+- 검증: `.goal/runs/2.4.4-friend-goal-inapp/`에 신규 pgTAP 16/16, 기존 `create_goal` 10/10, 전체 TypeScript·Vitest 111파일 667/667, production build, 4경로 HTTP 200, 디자인 토큰 345파일 신규 위반 0, 독립 교차 리뷰 PASS를 보관했다.
+- 미검증: headless Playwright와 9개 모바일 폭 측정은 공용 heavy-slot 첫 순번에서 1,802초 대기했으나 다른 Gradle 2건의 점유가 끝나지 않아 실행 전 종료코드 75로 끝났다. 로그 `playwright-final.log`; 슬롯 해소 뒤 `run-headless-e2e.sh` 재실행이 필요하다.
+- 경계: 로컬 공유 Supabase의 migration 이력이 운영 기준과 달라 reset·repair하지 않고 전용 임시 DB에 현재 스키마를 복제해 검증했다. 운영 DB·push·배포는 건드리지 않았다.
+
+> STAMP: 2026-11-27 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=D-063, PostgreSQL 공식 trigger·exception 문서, 로컬 pgTAP·Vitest·headless 계약·Claude Sonnet 5.5 교차 리뷰 · 고민=비공개 전환 전에 알림이 나가는 교차 리뷰 결함을 공개범위 생성 원자화로 닫았다.
+
+## 2026-11-27 2.4.3 통합 릴리스 후보
+
+- 병합: 운영 2.4.2 `c4ce291` 위에 카카오 인앱 로그인·결제·소셜(`1852251`), iOS Safari 15(`c5bd7d7`, `c4f7548`), 초대 OG C1(`73af93e`)을 merge commit으로 결합했다. 신규 migration 8개는 운영 적용분 뒤 `20261126090000`~`20261126140000` 순방향으로 재번호화했다.
+- 추가 수정: 공통 `GoalCover`의 업로드 사진만 `object-position: center 25%`를 적용하고, 카카오 프로필 HTTP URL을 저장·표시·별도 비파괴 UPDATE migration에서 HTTPS로 승격했다. Slack 관리자 링크 기본값은 운영 주소로 교체했다.
+- 검증: 전체 TypeScript·Vitest 111파일 663건, Deno 124건, pgTAP 30파일 537건, production build·Storybook build·Supabase 서버 계약 4종을 통과했다. 헤드리스 `/updates`는 HTTP 200·console error 0, 업로드 세로 사진 Storybook은 `object-position: 50% 25%`·console error 0을 관찰했다. 증거는 `.goal/runs/2.4.3-bundle/`에 있다.
+- 경계: 관련 Playwright는 공용 heavy slot 대기 중이다. 독립 QA 승인·push·운영 migration·Edge Function·Vercel 배포·실기기·실결제·Slack 실제 수신은 미검증이다. pipeline artifact lint는 이번 변경과 무관한 기존 대용량 승인 핀 요약층 4건 누락으로 차단됐다.
+
+> STAMP: 2026-11-27 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=standard-dev, standard-qa-methodology, 병합 대상 3브랜치, 리뷰 PASS/MINOR 5건, Next Image 공식 문서, 로컬 Vitest·Deno·pgTAP·build·headless smoke · 고민=운영 migration 이력보다 과거인 병합 파일을 그대로 두지 않고 모두 순방향 번호로 정렬했다.
+
+## 2026-11-26 2.4.2 목표 등록 전용 알림톡
+
+- 구현: 목표 생성 알림을 `CHEER_RECEIVED`에서 `GOAL_CREATED`로 교체했다. 인증된 원자 claim RPC가 회원 닉네임·전화번호와 목표 slug를 함께 반환하며 기존 목표당 1회 claim과 실패 흡수를 유지한다.
+- 회귀 경계: 전용 템플릿 환경 변수가 없으면 목표 등록 타입만 INAPP으로 강등한다. 기존 응원 도착·환전 템플릿 설정 판정은 바꾸지 않았다.
+- 검증: 표적 Deno 21건·Vitest 16건·pgTAP 13건, 전체 Deno 111건, 전체 TypeScript·Vitest 100파일/607건, 환경 계약 변이 51건, Deno check, 로컬 typegen, Next 2.4.2 production build를 통과했다. 헤드리스 `/onboarding`은 HTTP 200·console/page error 0, 비로그인 신규 API는 401이다. 증거는 `.goal/runs/2.4.2-goal-created/`에 있다.
+- 로컬 전체 pgTAP은 기존 stack migration 이력 불일치와 잔존 social fixture 때문에 3건이 실패했다. 이번 목표 등록 2파일 13건은 base migration을 로컬에 직접 적용한 뒤 별도 실행해 전부 통과했다. 운영 DB에는 쓰지 않았다.
+- 경계: 운영 배포·시크릿 등록·운영 migration·실 알림톡 수신은 하지 않았다. 독립 QA 판정 전 build 증거다.
+
+> STAMP: 2026-11-26 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=standard-dev, 승인된 GOAL_CREATED_V1 계약, 기존 notify·welcome claim 경로 · 고민=한 통 원칙과 기존 타입 회귀 방지를 함께 지키도록 템플릿 설정을 타입별로 격리했다.
+
+## 2026-11-26 2.4.1 목표 생성 웰컴 응원 알림톡
+
+- 목적: 목표를 만든 회원이 시스템 첫 응원을 즉시 알림톡으로 받되, 알림 장애가 목표 생성을 막지 않게 한다. 이웃 영향 후보는 `create_goal`·웰컴 응원 트리거·기존 결제 응원 알림·notification 폴백이었고, 기존 결제 경로는 변경하지 않았다.
+- 구현: 비공개 claim 테이블·`claim_welcome_cheer_notification` RPC, `/api/notifications/welcome-cheer`, `welcome-cheer-notification.ts` 템플릿 선택점, 온보딩 성공 후 best-effort 호출을 추가했다. 타인 목표·생성 5분 초과·중복 claim은 DB가 빈 결과로 거부한다.
+- 증거: `.goal/runs/2.4.1-welcome-cheer/` 아래 표적 Vitest 6/6, 전체 TypeScript·Vitest 100파일/604건, pgTAP 8/8, Next 2.4.1 production build 통과. 로컬 Supabase env로 dev 서버를 올려 `/onboarding` HTTP 200·console/page error 0, 비로그인 API 401을 관찰했다.
+- 경계: 첫 production-start smoke는 로컬 Supabase env 미주입으로 500이었고 제품 코드 결함으로 판정하지 않았다. env를 메모리로만 주입한 dev smoke로 재검증했다. 운영·staging 배포, 운영 DB 쓰기, 실 알림톡 수신은 수행하지 않았다.
+- 산출물 린트는 이 변경과 무관한 기존 승인 핀 4건의 대용량 요약 층 누락으로 차단됐다(PRD 1건, design prototype 3건). 본 build의 코드·릴리스 변경이 만든 결손은 아니며, 단계 승격 시 컨트롤러가 핀 재계산과 함께 별도 해소해야 한다. 근거 `.goal/runs/2.4.1-welcome-cheer/pipeline-artifact-lint.log`.
+
+> STAMP: 2026-11-26 16:4x KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=standard-dev, Supabase 공식 server auth 문서, 기존 notify·cashout·welcome trigger, 로컬 Vitest·pgTAP·build·headless smoke · 고민=클라이언트 입력을 slug 하나로 제한하고 권한·시간·멱등은 DB 원자 claim으로 구속했다.
+## 2026-11-26 2.4.x 목표 사진 사후 검토와 환영 응원 주인 화면 정합
+
+- 오래된 `REVIEW` 사진보다 새 활성 `APPROVED` 사진이 늦게 만들어졌으면 관리자 승인을 `asset_stale`로 거부한다. 관리자 목록은 120초 만료 격리 저장소 서명 URL 또는 공개 URL로 사진을 보여 주고, 오래된 사진에는 승인 불가 상태를 표시한다.
+- 목표 사진 Slack 알림에는 서명값 없이 `/admin` 링크만 포함한다. 자동 공개와 관리자 승인은 `review_source`로 구분하고, 관리자가 사진을 내리면 공개본과 격리 원본을 저장소 정리 대기열에 넣는다.
+- 주인 화면의 목표 응원 수, 응원자 아바타, 응원자 목록에 환영 응원을 한 사람으로 포함한다. 클로버 금액, 환전, 업적 집계와 보낸 응원 관계 판정은 바꾸지 않았다.
+- 증거: production build 종료코드 0, Vitest 106파일·643건, 변경 RPC pgTAP 3파일·84건, Playwright 소셜 2/2·분석 5/5, Deno 타입 검사 2개 함수. push·배포·운영 DB 쓰기는 실행하지 않았다.
+
+> STAMP: 2026-11-26 14:12 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=독립 리뷰 1771a5e, D-060·D-061, 로컬 Vitest·pgTAP·Chromium Playwright·build · 고민=사후 검토가 새 자동 공개 사진을 되돌리지 못하게 DB와 관리자 화면을 동시에 잠갔다.
+
+## 2026-11-26 2.4.x 마감된 친구 목표의 최근 응원 복원
+
+- 내가 응원한 친구 목표가 `CLOSED`로 바뀌어 활성 목표 배열에서 사라져도 최근 응원을 없다고 표시하지 않는다. 목록과 상세 모두 `내가 보냄 · ‘목표명’`과 메시지를 표시한다.
+- 상세의 `친구가 보냄 · 내 목표` 문구를 `PRODUCT_COPY`로 옮겼다. 기본 `npm run test:e2e`는 Chromium만 실행하고 WebKit은 CI의 명시적 프로젝트 실행으로 유지한다.
+- 증거: production build 종료코드 0, Vitest 105파일·642건, pgTAP 28파일·511건, Chromium Playwright 1/1. `QA-TC-FL-04` 수치는 pgTAP 1/1, Playwright 2/2이다. push·배포·운영 DB 쓰기는 실행하지 않았다.
+
+> STAMP: 2026-11-26 01:55 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=독립 리뷰 e75ac29, 로컬 Vitest·pgTAP·Chromium Playwright·build · 고민=활성 목표의 기존 표시는 유지하고 마감된 최근 응원일 때만 목표명 맥락을 복원했다.
+
+## 2026-11-26 2.4.x 친구가 보낸 최근 응원 맥락 복원
+
+- `my_friend_goals`가 최근 응원의 목표 제목을 반환한다. 방향이 `RECEIVED`면 응원 목표가 친구의 활성 목표 목록에 없어도 카드와 상세에 `친구가 보냄 · 내 목표 ‘목표명’`을 표시한다.
+- `SENT` 방향의 대표 목표 정렬은 유지한다. 친구에게 활성 목표가 없더라도 받은 최근 응원은 카드에서 사라지지 않는다.
+- pgTAP은 친구가 로그인 회원 목표에 보낸 응원의 방향·목표 ID·제목·메시지를 한 계약으로 고정했다. 환영 응원 제외 시험은 목표 생성 트리거의 환영 응원을 명시적 픽스처로 사용한다. 프로필 아바타 숫자 리터럴은 디자인 토큰으로 옮겼다.
+- 증거: production build 종료코드 0, Vitest 105파일·640건, pgTAP 28파일·510건, Chromium Playwright 1/1, 디자인 토큰 337파일·신규 위반 0. WebKit 전용 프로젝트는 등록했으나 이 호스트의 런타임 의존성 부재로 미검증이며 CI 대상이다. 운영 배포·운영 DB 쓰기·push는 실행하지 않았다.
+
+> STAMP: 2026-11-26 01:36 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=독립 리뷰 6b6b491·cc62374, D-050, 로컬 Vitest·pgTAP·Chromium Playwright·build · 고민=최근 응원 목표가 친구 목표 배열 밖이어도 방향과 내 목표명을 함께 보여 주어 사실을 숨기지 않되 친구 대표 목표 링크는 유지했다.
+
+## 2026-11-26 2.4.x 분석 동의 계정 격리와 결제 오류 보정
+
+- D-054에 따라 비회원 분석 동의 배너를 제거하고, 로그인 회원의 인증·동의 조회를 루트 Provider 한 곳으로 합쳤다. 브라우저 거부만 계정에 이전하며 허용은 복사하지 않는다. 로그아웃은 브라우저 동의와 분석 쿠키를 함께 지운다.
+- 배너 규칙을 전용 CSS 파일로 분리해 `globals.css`를 5,116줄로 제한했다. 정의된 글자 크기·그림자 토큰을 사용하고 Meta 픽셀 제거 결정 D-059를 유지했다.
+- 주문 생성 전 일반 오류는 출금 가능성 문구 없이 재시도를 안내한다. 회원 닉네임이 비어 있으면 익명 응원만 가능하고 익명 선택을 해제할 수 없다.
+- 증거: production build 종료코드 0, Vitest 105파일·638건, Deno 15파일·119건, pgTAP 28파일·509건, Playwright 분석 동의 5/5와 친구 정합 1/1, 디자인 토큰 337파일·신규 위반 0. 비회원 배너·Google·Microsoft·Facebook 요청은 모두 0, 공용 기기 B 계정 동의는 null이었다. 운영 배포·운영 DB 쓰기·push·실결제는 실행하지 않았다.
+
+> STAMP: 2026-11-26 01:17 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=독립 리뷰 51e462d·80ad061, D-054·D-059, 로컬 Vitest·Deno·pgTAP·Playwright·build · 고민=브라우저의 허용 선택을 다른 계정으로 복사하지 않으면서도 명시적 거부는 계정 전환 전까지 보수적으로 유지했다.
+
+## 2026-11-26 2.4.x 친구 목표·응원·프로필 이미지 정합
+
+- `my_friend_goals`가 `recent_message_goal_id`를 반환하고 해당 목표를 대표 카드 첫 항목으로 정렬한다. 최근 메시지가 없는 경우 최근 확정 응원 시각, 목표 생성 시각 순으로 대표 목표를 고른다. `my_friend_page`도 같은 계약을 상속한다.
+- 상세 최근 응원은 현재 목표와 같은 경우에만 표시하고, 양방향 응원 이력에 `goal_id`와 `goal_title`을 추가했다. 응원 수, 아바타, 워드맵은 모두 환영 응원을 제외한다.
+- 카카오 `http` 프로필 주소는 OAuth 저장, 웹 렌더, 기존 데이터 백필에서 `https`로 바꾼다. 이미지 로드 오류는 이니셜로 대체한다. 시안 이탈 사유: 실사용자 세로 사진. 상세 가로 띠를 88px 원형 아바타와 이름으로 교체했다.
+- PRD v0.5.1 E18은 Deno에서 목표 재조회 없이 승인 RPC 호출, pgTAP에서 주문 뒤 목표 `CLOSED` 전환 뒤 payment `DONE`, cheer `CONFIRMED`, 원장 `EARN` 1건으로 고정했다.
+- 증거: 로컬 production 모드 build 종료코드 0, Vitest 105파일 632건, Deno 15파일 119건, pgTAP 28파일 509건, Playwright 1/1과 아바타 `naturalWidth=480`, `currentSrc https=true`, 디자인 토큰 336파일·신규 위반 0. 운영 배포·운영 DB 쓰기·push·실결제는 실행하지 않았다.
+
+> STAMP: 2026-11-26 00:40 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=운영 DB 재현 독립 조사, 승인 시안 belong clean frame, PRD v0.5.1 E18, 로컬 pgTAP·Vitest·Deno·Playwright·build · 고민=친구 단위 최근 메시지를 목표 단위 카드에 섞지 않고, 실사용자 세로 사진을 잘라 보이는 시안 구조만 승인 사유를 남겨 교체했다.
+
+## 2026-11-25 2.4.x 간편결제·응원 신뢰 경계와 소셜 화면 보정
+
+- `TossClient`가 결제수단 원문과 `easyPay`를 보존하고, `toss-confirm`·webhook이 카드와 provider가 확인된 간편결제를 같은 응원 확정 경로로 처리한다. 미지원 수단의 자동 취소·감사 기록은 유지하고, 취소 또는 감사 기록 실패는 `SLACK_FEEDBACK_WEBHOOK_URL` 우선 운영 알림에 주문번호·금액·사유를 보낸다.
+- `cheer-order`는 요청 본문의 표시 이름을 폐기하고 인증 회원의 `member.nickname`만 RPC에 전달한다. 화면은 이름 입력 대신 고정 이름과 익명 체크박스를 렌더링한다.
+- 결제 오류 문구는 승인 전 취소·거절, 승인 상태 불명·네트워크, 자동 취소 완료, 수동 대사가 필요한 상태를 구분한다. 결제 성공 주소가 이미 목표 URL로 정리된 뒤 Next.js 내부 링크가 같은 URL 이동을 생략하던 원인을 확인해 목표 복귀를 문서 이동 링크로 바꿨다.
+- 친구 목록은 최근 응원 메시지까지 단일 상세 링크다. 초대 공유 안내의 `margin-top:-2.5625rem`을 제거했다. social E2E의 시각 검증 도우미를 `e2e/support/visual-assertions.ts`로 분리해 5천 줄 파일은 19줄 줄였다.
+- 증거: `npm test` 101파일·613건, Deno 15/15, `npm run build` 종료코드 0, design-token 검사 파일 327개·신규 위반 0, 로컬 Playwright 1/1, 360·390·430px 캡처 3장, fixture DB·Auth·Storage 잔존 0. 운영 결제·운영 DB·배포·push는 실행하지 않았다.
+
+> STAMP: 2026-11-25 20:47 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=운영 주문 29 관찰, 토스페이먼츠 결제 승인·간편결제 공식 문서, 로컬 단위·Deno·build·헤드리스 Chromium · 고민=승인 완료와 응원 확정을 분리해 보상 실패를 숨기지 않고, 표시 이름 신뢰 경계를 서버 회원 데이터로 닫았다.
+
+## 2026-11-25 2.4.x 카카오톡 인앱 로그인 복귀
+
+- 카카오 로그인 진입을 `KakaoLoginLink`·`startKakaoLogin`으로 통합했다. `KAKAOTALK` UA는 외부 브라우저 안내 뒤 `openExternal` 스킴을 시도하며, 실패 시 `external_browser=1` 기존 OAuth로 진행한다. `/auth/kakao/start`도 직접 접근을 외부 안내 화면으로 보낸다.
+- `claim_kakao_oauth_callback` service-role RPC와 SHA-256 claim 테이블을 추가했다. 동일 code의 두 번째 callback은 EF·`verifyOtp`를 호출하지 않고 원래 화면으로 복귀한다.
+- 온보딩은 Auth 초기·갱신 이벤트와 focus·visibility 복귀에 세션을 재조회하고, 기존 save intent 자동 저장을 정확히 한 번 실행한다.
+- 증거: TypeScript·전체 Vitest 101파일 609건, pgTAP 8건, DB 동시 claim 8건 중 true 1·false 7, Playwright 2건, design-token 신규 위반 0, lint exit 0, Next production build exit 0. 운영 배포·main push는 하지 않았다.
+
+> STAMP: 2026-11-25 17:57 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=운영 edge_logs 원인 증거, Supabase Auth 공식 문서, Kakao UA 공식 문서, 로컬 pgTAP·동시성·헤드리스 E2E · 고민=공식 문서에 없는 스킴을 단독 성공 경로로 두지 않고 기존 OAuth fallback을 보존했다.
+## 2026-11-25 운영 배포 관측·읽기 전용 회귀 계약
+
+- Vercel provider 검사는 `env pull`로 Production 값을 임시 메모리 경로에 받아 필수값의 빈 문자열과 암호문 블롭 형태를 이름·사유만으로 거절한다. Kakao JS 키도 필수 계약에 편입했고 변조 시험은 암호문 샘플을 `INVALID ... reason=encrypted_blob`으로 검출했다.
+- 운영 읽기 전용 E2E는 `/api/health` 2.4.0, 공개 목표의 결제 CTA 활성·결제 시트 반응, Kakao SDK 초기화, iPhone·Android KakaoTalk UA hydration, 기존 환전 무쓰기 경로를 한 회차에서 검사한다. 최종 운영 실행은 3/3 통과했고 실결제·제품 쓰기는 없었다.
+- 브라우저 Supabase 요청에 `x-app-version`과 `x-app-deploy`를 붙였다. REST·Auth·Storage gateway preflight가 두 헤더를 허용함을 운영에서 관찰했고, 브라우저가 호출하는 goal-cover·profile Edge Function 공용 CORS와 회귀 시험을 함께 갱신했다.
+- GitHub Actions 실패 시 `SLACK_WEBHOOK_URL`로 실행 SHA·URL을 알리는 단계를 추가했다. 현재 권한으로 저장소 secret 목록 조회가 403이라 실제 secret 존재와 알림 전송은 미검증이며, push·배포는 하지 않았다.
+- 검증: production build·Safari 15 postbuild PASS, Vitest 99파일·600건, QA mutation 52/52, Deno CORS 12/12, 운영 E2E 3/3, 로컬 dev `/how` HTTP 200·console error 0. Vercel provider 실조회는 이 worktree에 `.vercel/project.json`이 없어 미검증이다.
+
+> STAMP: 2026-11-25 23:43 KST · model=gpt-codex/GPT-5 · agent=code-builder · skill=haenael-supabase-build · 근거=Vercel env pull 계약·운영 Playwright·Supabase CORS preflight·Vitest·Deno·headless smoke·Supabase/Playwright 공식 문서 · 고민=비밀값을 출력하지 않으면서 값 손상과 배포 식별을 자동 검출하고, 실제 결제 없이 운영 공개 경로의 반응만 관찰했다.
+
+## 2026-11-25 iOS Safari 15 번들 호환성
+
+- Next.js 16.4.6 기본 타깃 Safari 16.4+를 유지하던 수정 전 production 번들에서 class static block `static{` 1건을 재현했다. 이 구문은 Safari 16.4 미만에서 파싱 실패하여 hydration 전체를 막는다.
+- Next.js 공식 Supported Browsers 방식대로 `web/package.json` `browserslist`를 Chrome 111·Edge 111·Firefox 111·Safari 15·iOS Safari 15로 고정했다. 런타임 폴리필이 필요한 신규 API는 없어 공식 폴리필 진입점은 추가하지 않았다.
+- `postbuild` 문법 계약을 추가해 `.next/static` 전체에 `static{`·정규식 lookbehind가 다시 들어오면 빌드를 실패시킨다. 검사기는 수정 전 번들을 대상으로 exit 1, 수정 후 36개 청크를 대상으로 forbidden 0·exit 0을 냈다.
+- 검증: production build·postbuild exit 0, Vitest 98파일·598건, 단위·보안 typecheck, oxlint exit 0. 로컬 dev `/how`는 HTTP 200·headless Chromium console error 0. 로컬 랜딩 `/`는 Supabase public 환경변수 미설정으로 HTTP 500이어서 실제 로그인·응원 화면과 iOS Safari 15 실기기는 미검증이다. push·배포는 하지 않았다.
+
+> STAMP: 2026-11-25 22:22 KST · model=gpt-codex/GPT-5 · agent=code-builder · skills=investigate·verify · 근거=Next.js Supported Browsers(https://nextjs.org/docs/architecture/supported-browsers)·WebKit Safari 15 JS 기능(https://webkit.org/blog/11989/new-webkit-features-in-safari-15/)·수정 전후 번들·Vitest·headless smoke · 고민=Next 공식 타깃 설정만으로 문법을 낮추고, 재발은 산출 청크 전수 계약으로 차단했다.
+
+## 2026-11-21 2.3.2 카카오톡 초대 수정
+
+- web/next.config.ts CSP connect-src 에 https://kapi.kakao.com 추가(043203e), form-action 에 sharer.kakao.com·accounts.kakao.com 추가(11-21, staging 실측으로 043203e 만으로는 공유창 미열림 확인). security-headers 단위 시험 07·08.
+- e2e QA-TC-INV-KAKAO-01 추가, VERSION·package 2.3.2, RELEASE.md 2.3.2 매니페스트, CHANGELOG 2.1.2~2.3.1 보충(34c3dd1). Vitest 98파일·596건, tsc 0.
+- staging 은 카카오 JS 키를 build-env 로 넣어 배포(공용 Preview env 미변경). 기록 공백: 이 로그는 11-12 이후 2.2.1~2.3.1 을 적지 않았다. 그 기간 기록은 RELEASE.md 와 session-state.v2.md 에 있다.
+
+> STAMP: 2026-11-21 KST · model=Claude Opus 5.5 · agent=controller · 근거=회장 11-20·11-21 카카오 초대 지적, vercel env ls, red run
+
+## 2026-11-12 독립 검증 8차 F-3·F-4 보정
+
+- 성장 화면 목표 문맥 소제목의 강제 왼쪽 정렬을 제거해 승인 시안처럼 가운데 정렬하고, `SMOKE-01`에 computed `text-align:center` 단언을 추가했다.
+- Vercel preview 빌드는 `robots.txt`를 전체 `Disallow: /`로 반환하고 production은 기존 공개·비공개 경로 정책과 sitemap을 유지한다. `/privacy` 목차·본문 링크는 `--tap-min-size` 44px를 사용한다.
+- source `a74f33ba132176f32003104ab3456406e7d99a0d`를 격리 staging에 배포했다. health sourceSha 일치, staging robots HTTP 200·전체 차단, `/privacy` 9폭 누름·글자·넘침·콘솔 위반 0을 확인했다.
+- Vitest 93파일·565건, design-token lint 신규 0, 전체 staging 회귀 45/45가 통과했다. 결제 기능 비활성 복구 HTTP 503과 DB·Auth·Storage fixture 잔존 0을 확인했다. 운영 배포·main push·독립 검증은 하지 않았다.
+
+> STAMP: 2026-11-12 14:26 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=독립 검증 8차 F-3·F-4, staging health·robots, `/privacy` 9폭, 전체 회귀 · 고민=production 검색 정책을 보존하면서 preview의 색인만 확실히 막고 승인 시안의 가운데 정렬을 자동 회귀 계약으로 고정했다.
+
+## 2026-11-12 검색 노출 제어·GA4 제품 이벤트 전달 보정
+
+- Next.js App Router metadata route로 `robots.txt`와 `sitemap.xml`을 추가했다. 검색 허용은 랜딩·이용안내·이용약관·개인정보처리방침·아동 안전 정책으로 한정하고, 인증·관리자·API·결제·환전·친구·마이페이지·온보딩·워드맵과 공개 목표 `/g/<slug>`는 차단했다. 공개 목표는 닉네임·목표·응원 메시지 노출 정책 결정 전까지 sitemap에서도 제외한다.
+- 루트 metadata에 네이버 사이트 소유 확인 값을 추가했다. GA4의 `wordmap_shared`, `wordmap_viewed`, `cashout_initiated`는 초기 React effect가 GA `config`보다 먼저 실행되면 목적지 없이 `dataLayer`에 들어가던 것이 미전송 원인이었다. 이벤트를 측정 ID 설정 완료 전 전용 대기열에 보관하고 `config` 직후 flush하도록 고쳤으며, 분석 동의 거부 시 대기열을 비우고 전송하지 않는 기존 계약을 유지했다.
+- 가입과 로그인 callback은 GA4 권장 이벤트 `sign_up`, `login`을 각각 한 번만 표시하고, 동의가 있는 안전 경로에서만 전송한다. 검색 metadata와 다섯 이벤트 호출·초기화 순서·동의 거부 경계를 단위 시험으로 고정했다.
+- 제품 커밋 `c67cde47349aa496d20c756b93c6b3d6b33a8d7f`에서 Vitest 93파일·563건, TypeScript, design-token lint 신규 위반 0이 통과했다. Vercel staging의 health `sourceSha`가 같은 값을 반환했고 `/robots.txt`, `/sitemap.xml`, `/`가 HTTP 200으로 정확한 차단 목록·공개 URL 5개·네이버 확인 meta를 제공했다.
+- 전체 staging 회귀 첫 실행은 제품 assertion 없이 `OPS-ALERT-01` 30초, `QA-TC-LG-01` 45초 timeout으로 43/45였다. 허용된 환경성 재실행은 45/45, unexpected 0, flaky 0이며 결제 복구 HTTP 503과 DB·Auth·Storage fixture 잔존 0을 확인했다. 운영 배포·main push·Search Console 및 네이버 Search Advisor 제출·독립 검증은 하지 않았다.
+
+> STAMP: 2026-11-12 14:53 KST · model=GPT-5 Codex · agent=code-builder · skills=haenael-supabase-build · 근거=그로스 검색등록·이벤트 점검표 해낼게 행, 제품 호출 경로·단위시험, staging curl·health, 전체 회귀 r2 · 고민=공개 검색 표면을 법적 정적 페이지로 제한하면서 분석 동의 이전 초기 이벤트도 유실 없이 보류하도록 했다.
+
+## 2026-11-09 W-12 격리 staging 환전 환경 게이트
+
+- 일반 Vercel Preview는 계속 환전을 거부한다. 정확한 격리 Supabase origin, 서버 전용 opt-in, 전용 회원 allowlist, 전용 암호화 키와 지문 키가 모두 맞을 때만 신청 경로를 연다.
+- 격리 staging은 운영 이름의 키를 읽거나 fallback하지 않고, Production과 로컬은 기존 키 이름과 allowlist 동작을 유지한다. 운영 Supabase origin, 잘못된 protocol·host, 부분 설정, 빈 allowlist, 타 회원은 기본 거부다.
+- 격리 staging의 환전 요청은 기존 `create_cashout_request` RPC로 `REQUESTED`까지만 만들며 외부 notify Edge Function은 호출하지 않는다. 지급 승인·정산 동작과 DB schema·RPC는 변경하지 않았다.
+- 전용 값은 후속 staging 배포 한 건의 process environment에만 일회 주입하고 Vercel 프로젝트의 공용 Preview 환경에는 등록하지 않는다. 이 구현 단위에서는 키 생성·등록, 배포, 운영 DB 쓰기를 하지 않았다.
+
+> STAMP: 2026-11-09 KST · model=gpt-5-codex · agent=code-builder · skills=haenael-supabase-build·verify · 근거=D-053, W-12 기존 서버 환경 게이트, 환전 Server Action·알림 경계, 관련 단위시험·격리 로컬 Supabase 실패 관찰 · 고민=일반 Preview 차단과 Production 키 경계를 보존하면서 특정 staging 배포만 최소 예외로 분리했다. 실제 로컬 신청은 동의 배너 상태 전환 실패로 미검증이다.
+
+## 2026-11-09 G7 친구 fixture 순서 독립성과 결제 성공·단어 성장 상태 분리
+
+- 동시 친구 수락 검사는 실행 전 owner와 두 수락 계정 사이의 관계 행을 각각 저장한다. 성공 1건·사용 처리 1건·관계 1건·정확한 `accepted_by`와 `accepted_at` 단언은 유지하고, `finally`에서 이번 초대가 만든 관계만 삭제하거나 원래 필드를 정확히 복원한다. 제품의 자동 친구 연결은 변경하지 않았다.
+- 결제 성공과 단어 성장 화면을 한 페이지의 동시 카드에서 두 개의 실제 UI 상태로 분리했다. 성공 화면의 기존 친구 목표 링크를 누르면 단어 성장 상태로 전환하며, 새 route나 결제 처리는 추가하지 않았다.
+- 단어 성장 상태는 승인 prototype의 back header, 목표 커버, 실제 누적 워드맵과 수치, `조용히 응원하기` CTA, 피드백, 하단 4탭을 기존 목표·응원·탭 경로에 연결했다. 방금 보낸 실제 문구와 확정 응원의 단어 적립은 그대로 표시한다.
+- 로컬 관련 Vitest 7/7, TypeScript, Next.js production build가 모두 종료코드 0이다. 실제 Next.js·Supabase에서 `CC-01 → QA-TC-FD-03 → ORDER-ATTR-01 → G4-FRIEND-HISTORY-01`을 workers 1·retries 0으로 실행해 4/4 통과했고 DB·Auth·Storage fixture 잔존은 0이었다.
+- 로컬 DONE 결제 fixture의 390px 화면에서 성공 상태만 먼저 보이고 클릭 뒤 성장 상태만 보이는 전환을 관찰했다. 목표 커버 HTTP 200·`complete=true`·`naturalWidth=390`, 실제 워드맵·응원 문구·기존 CTA 링크·하단 탭, 가로 overflow 0, console error 0을 확인했다. Auth·member·goal·payment·cheer fixture는 전부 0건으로 정리했다. 전체 45건 회귀와 1024·1440px 판정은 후속 동결 QA 범위라 실행하지 않았다.
+
+> STAMP: 2026-11-09 17:00 KST · model=gpt-5-codex · agent=code-builder · skills=haenael-supabase-build · 근거=D-051, 승인 prototype paysuccess·dopamine, G7 최종 QA 실패 로그, 로컬 Vitest·TypeScript·Next.js build·Playwright·DONE fixture·390px 동일폭 대조 · 고민=결제 계약과 자동 친구 연결은 그대로 두고 테스트 fixture와 승인된 UI 상태 전환만 보정했다.
+
+## 2026-11-07 G4 social Playwright 분석 동의 상태 격리
+
+- `social-web-first.spec.ts`만 현재 분석 동의 저장 키와 타입을 재사용해 테스트 시작 전 `denied`를 설정한다. Playwright 기본 context, 인증용 context, 비회원 page 생성 경계를 중앙 initializer로 연결했다. 분석 동의 자체를 검증하는 `analytics-consent.spec.ts`와 제품 코드는 변경하지 않았다.
+- staging 표적 실행은 `MY-01`, `QA-TC-LG-03`, `QA-REVERIFY-FLOW-01A` 3/3, retries 0이다. 종료 로그에서 fixture DB/Auth/Storage/cleanup queue 전 범주 0을 관찰했고 TypeScript 검사도 종료코드 0이다.
+- staging 재배포·push·전체 social 43건 재실행은 하지 않았다.
+
+> STAMP: 2026-11-07 07:09 KST · model=gpt-5 · agent=code-builder · skills=haenael-supabase-build · 근거=G4 staging 재QA 40/43 보고, 제품 consent 저장 계약, staging Playwright 표적 3건·fixture cleanup · 고민=분석 동의 기능 검증은 그대로 두고 관계없는 social suite만 결정된 동의 상태로 격리했다.
+
+## 2026-11-07 G4 staging QA 결함 3종 로컬 보정
+
+- 분석 동의 배너의 개인정보 상세 링크를 44px 이상 touch target으로 만들고, 배너가 receiver 하단 탭의 높이·safe-area·16px 간격만큼 위에 위치하도록 실제 레이아웃을 수정했다. 배너를 닫거나 강제 클릭하지 않은 상태에서도 하단 탭과 상세 링크를 함께 조작할 수 있다.
+- GA4 로더는 `NEXT_PUBLIC_GA_MEASUREMENT_ID`가 없으면 fail-closed하는 기존 구현을 유지했다. Vercel Production에는 키가 있고 Preview에는 없음을 값 출력 없이 확인했으며 `.env.example`에 public 환경변수 이름을 추가했다. Meta·Microsoft Clarity의 기존 동의 후 로드와 민감 경로 차단은 변경하지 않았다.
+- 검증은 전체 단위·타입 검사 87파일·517건, 표적 단위 2파일·12건, QA mutation 51/51, headless Chromium 분석 동의 E2E 3/3, 360·390·412·600·700·780·820·900·1000px ergonomics 9/9, Next production build 종료코드 0이다. 9개 폭에서 44px 미만 누름 0, 가로 overflow 0, active coverage 100%, fixed overlap 0을 관찰했다.
+- staging 배포·재QA·push·운영 변경은 실행하지 않았다. staging의 `NEXT_PUBLIC_GA_MEASUREMENT_ID` 설정과 재배포 뒤 정식 회차 재검증이 남아 있다.
+
+> STAMP: 2026-11-07 06:37 KST · model=gpt-5 · agent=code-builder · skills=haenael-supabase-build · 근거=staging QA first failures, Vercel 환경변수 이름 대조, Vitest·QA contracts·Next build·headless Chromium·mobile ergonomics · 고민=분석 기대값을 낮추지 않고 제품 레이아웃 결함과 Preview public 설정 누락을 분리했다.
+
+## 2026-11-07 G4 로컬 통합
+
+- `integration/g4-release`에서 G4 기준선 `ab0cedd2beece83672f2bc6d51bc2b1404c089d2`와 `origin/main` `e0a9f30c0cd991bdd53fab97b15d8b7c54573b83`을 `--no-ff`로 통합했다. 충돌은 CHANGELOG, RELEASE, package manifest·lockfile, 결제 성공 화면, 개인정보처리방침 6곳이었다.
+- 릴리스 문서는 미승인 `2.1.0` 후보와 운영 `2.0.1` 광고 전환 패치를 시간순으로 모두 보존했다. package version은 상위 후보인 `2.1.0`을 유지했다.
+- 결제 성공 화면은 G4의 오류 코드 매핑과 main의 `PurchaseConversion`을 결합했다. 개인정보처리방침은 중앙 카피 모듈을 유지하면서 GA4·Clarity·Meta의 수집 항목, 목적, 거부 방법, 국외 처리를 추가했다.
+- 독립 코드리뷰가 찾은 결제·분석 경계를 보정했다. `lease_payment_conversion`은 DONE·`paymentKey` 검증과 비관적 락(`SELECT ... FOR UPDATE`) 뒤 만료 가능한 pending을 발급한다. 브라우저의 gtag/fbq 로컬 큐 적재는 provider transport receipt가 아니므로 `ack_payment_conversion`을 호출하지 않는다. 실패·성공 미확인 pending은 만료 후 재예약하고 주문별 event id를 고정한다. 전달 계약은 at-least-once transport와 GA4 `transaction_id`·Meta `eventID` provider dedupe이며 외부 exactly-once를 주장하지 않는다. `ack_payment_conversion`은 transport receipt를 검증할 수 있는 미래의 신뢰 가능한 서버 전송자만 사용한다.
+- GA4·Microsoft Clarity·Meta 픽셀은 명시적 분석 동의 뒤에만 안전 경로에서 로드·전송한다. 동의 상태 저장·철회·분석 쿠키 삭제를 지원하며 `/payment`·`/invite` 민감 경로의 새 document navigation 차단을 유지한다. 개인정보처리방침은 도구별 전송 항목, 수령자 연락처, 국가·시기·방법, 목적, 보유기간, 거부·철회 방법을 현재 구현 범위로 고지한다.
+- 검증 수치는 pgTAP 23파일·460건, lease 동시 호출 2라운드·20건에서 각 true 1·false 9·error 0, assertion 의도적 실패 fixture 내부 종료코드 1·fixture 1/1, `toss-confirm` Deno 5/5, QA 계약 mutation 51/51, 프론트 단위·타입 검사 87파일·517건, Next production build 종료코드 0, headless Chromium consent 2/2다. 독립 재리뷰는 아직 실행하지 않았다.
+- 로컬 Supabase를 연결한 `npm run dev`에서 headless Chromium으로 `/privacy`, 위조 결제 성공 URL, `/invite/private-token`을 열었다. 모두 HTTP 200, console error 0, page error 0, 외부 분석 요청 0이고 각각 개인정보방침·결제 오류·무효 초대 UI를 렌더했다. 개발 서버와 로컬 Supabase는 종료했고 DB backup은 보존했다.
+- GitHub Actions, 운영 배포, 운영 DB 쓰기, Kakao·Toss 외부 callback은 실행하지 않았다.
+
+> STAMP: 2026-11-07 04:43 KST · model=gpt-codex/gpt-5 · agent=code-builder · skills=haenael-supabase-build · 근거=D-049·D-044, delegate-g4-integration, 독립 코드리뷰, pgTAP·동시성·QA contracts·Vitest·Next build·headless Chromium · 고민=양쪽 릴리스 신원을 보존하면서 결제 전환의 원자 claim과 민감 URL 비수집 경계를 배포 계약까지 일치시켰다.
+
 ## 2026-11-06 G4-QA 독립 코드리뷰 반려 보정
 
 - 법적 링크가 화면에는 있었지만 `LEGAL_EXPOSURE.my="none"`을 우회해 직접 렌더링되던 P1을 수정했다. 승인 prototype 계약대로 정본을 `link`로 바꾸고, `MyPageOverview`가 그 모드일 때만 `LegalLinkList`를 렌더링한다.

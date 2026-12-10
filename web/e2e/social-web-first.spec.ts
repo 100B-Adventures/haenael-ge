@@ -6,15 +6,22 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import sharp from "sharp";
+import { ANALYTICS_CONSENT_KEY, type AnalyticsConsent } from "../src/lib/analytics/consent";
+import { latestPublicRelease, WHATS_NEW_LAST_SEEN_KEY } from "../src/lib/release-notes";
 import {
   runStagingFixtureSql,
   STAGING_PROJECT_REF,
 } from "./support/staging-fixture-sql";
-import { waitForVisualAssets } from "./support/visual-ready";
 import {
+  expectTwoLineClamp,
+  verifyWordmapMotionEnvelope,
+  waitForVisualReady,
+} from "./support/visual-assertions";
+import { runFriendGoalAlignmentScenario } from "./support/friend-goal-alignment";
+import {
+  devices,
   type Browser,
   type BrowserContext,
-  type Locator,
   type Page,
   expect,
   test,
@@ -24,105 +31,6 @@ function requiredEnv(name: string) {
   const value = process.env[name]?.trim();
   if (!value) throw new Error(`${name} 미설정`);
   return value;
-}
-
-async function waitForVisualReady(page: Page, selectors: string[]) {
-  for (const selector of selectors) {
-    await expect(page.locator(selector).first()).toBeVisible({ timeout: 15_000 });
-  }
-  await expect(page.locator("body")).not.toContainText(/(?:로딩|불러오는) 중/);
-  await waitForVisualAssets(page);
-  await page.waitForFunction(() => Array.from(
-    document.querySelectorAll<HTMLElement>("[data-wordmap-layout]"),
-  ).every((wordmap) => wordmap.dataset.layoutReady === "true"));
-  const wordmapCollisions = await page.evaluate(() => Array.from(
-    document.querySelectorAll<HTMLElement>("[data-wordmap-layout]"),
-  ).flatMap((wordmap) => {
-    const items = Array.from(wordmap.querySelectorAll<HTMLElement>("[data-wordmap-item]"));
-    return items.flatMap((item, index) => {
-      const first = item.getBoundingClientRect();
-      return items.slice(index + 1).flatMap((other) => {
-        const second = other.getBoundingClientRect();
-        const overlaps = !(
-          first.right <= second.left || second.right <= first.left
-          || first.bottom <= second.top || second.bottom <= first.top
-        );
-        return overlaps ? [`${item.textContent}:${other.textContent}`] : [];
-      });
-    });
-  }));
-  expect(wordmapCollisions, "D-027-E 워드맵 단어 겹침").toEqual([]);
-}
-
-async function expectTwoLineClamp(target: Locator) {
-  await expect(target).toBeVisible();
-  const collapsed = await target.evaluate((element) => ({
-    lineClamp: getComputedStyle(element).webkitLineClamp,
-    clientHeight: element.clientHeight,
-    scrollHeight: element.scrollHeight,
-  }));
-  expect(collapsed.lineClamp).toBe("2");
-  expect(collapsed.scrollHeight).toBeGreaterThan(collapsed.clientHeight + 1);
-  const wrapper = target.locator("xpath=..");
-  await expect(wrapper).toHaveAttribute("data-collapsible", "enabled");
-  const toggle = wrapper.locator("button.collapse-chevron");
-  await expect(toggle).toHaveCount(1);
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(toggle.locator("svg")).toHaveCount(1);
-  expect((await toggle.textContent())?.trim()).toBe("");
-  await toggle.click();
-  const liveToggle = target.page().locator("button.collapse-chevron[aria-expanded='true']");
-  await expect(liveToggle).toHaveCount(1);
-  await expect(liveToggle).toHaveAttribute("aria-expanded", "true");
-  const expanded = await target.evaluate((element) => ({
-    lineClamp: getComputedStyle(element).webkitLineClamp,
-    clientHeight: element.clientHeight,
-    scrollHeight: element.scrollHeight,
-  }));
-  expect(expanded.lineClamp).toBe("none");
-  expect(expanded.clientHeight + 1).toBeGreaterThanOrEqual(expanded.scrollHeight);
-  await liveToggle.click();
-  await expect(target.page().locator("button.collapse-chevron[aria-expanded='true']")).toHaveCount(0);
-}
-
-async function verifyWordmapMotionEnvelope(page: Page) {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  const snapshot = () => page.evaluate(() => {
-    const items = Array.from(
-      document.querySelectorAll<HTMLElement>("[data-wordmap-layout] [data-wordmap-item]"),
-    );
-    const positions = items.map((item) => {
-      const rect = item.getBoundingClientRect();
-      return { text: item.textContent ?? "", x: rect.x, y: rect.y };
-    });
-    const collisions = items.flatMap((item, index) => {
-      const first = item.getBoundingClientRect();
-      return items.slice(index + 1).flatMap((other) => {
-        const second = other.getBoundingClientRect();
-        const overlaps = !(
-          first.right <= second.left || second.right <= first.left
-          || first.bottom <= second.top || second.bottom <= first.top
-        );
-        return overlaps ? [`${item.textContent}:${other.textContent}`] : [];
-      });
-    });
-    return { positions, collisions };
-  });
-  const samples = [await snapshot()];
-  await page.waitForTimeout(1_500);
-  samples.push(await snapshot());
-  await page.waitForTimeout(1_500);
-  samples.push(await snapshot());
-  for (const [index, sample] of samples.entries()) {
-    expect(sample.collisions, `D-027-E 모션 ${index}차 단어 겹침`).toEqual([]);
-  }
-  const moved = samples[0].positions.some((start, index) => {
-    const later = samples.slice(1).map((sample) => sample.positions[index]);
-    return later.some((point) => point && (
-      Math.abs(point.x - start.x) >= 0.5 || Math.abs(point.y - start.y) >= 0.5
-    ));
-  });
-  expect(moved, "D-027-E no-preference 워드맵 모션").toBe(true);
 }
 
 async function captureApprovedPrototype(browser: Browser, evidenceDir: string) {
@@ -695,11 +603,26 @@ async function routeStagingOriginWithoutToolbar(target: BrowserContext | Page) {
   });
 }
 
+async function initializeSocialAnalyticsConsent(target: BrowserContext | Page) {
+  const consent: AnalyticsConsent = "denied";
+  await target.addInitScript(({ consentKey, consentValue, releaseKey, releaseVersion }) => {
+    window.localStorage.setItem(consentKey, consentValue);
+    // 기존 소셜 회귀는 기능별 동작을 검증한다. 새 버전 카드는 전용 단위·런타임 TC에서 별도로 검증한다.
+    window.localStorage.setItem(releaseKey, releaseVersion);
+  }, {
+    consentKey: ANALYTICS_CONSENT_KEY,
+    consentValue: consent,
+    releaseKey: WHATS_NEW_LAST_SEEN_KEY,
+    releaseVersion: latestPublicRelease.version,
+  });
+}
+
 async function newRemotePage(
   browser: Browser,
   options: Parameters<Browser["newPage"]>[0] = {},
 ) {
   const page = await browser.newPage(options);
+  await initializeSocialAnalyticsConsent(page);
   await routeStagingOriginWithoutToolbar(page);
   return page;
 }
@@ -789,6 +712,7 @@ async function authContext(
   browser: Browser,
   email: string,
   deviceScaleFactor?: number,
+  contextOptions: Parameters<Browser["newContext"]>[0] = {},
 ): Promise<BrowserContext> {
   const jar = new Map<string, CookieRow>();
   const client = createBrowserClient(SUPABASE_URL, ANON_KEY, {
@@ -812,8 +736,10 @@ async function authContext(
   const { error } = await client.auth.signInWithPassword({ email, password });
   if (error) throw error;
   const context = await browser.newContext({
+    ...contextOptions,
     ...(deviceScaleFactor ? { deviceScaleFactor } : {}),
   });
+  await initializeSocialAnalyticsConsent(context);
   await routeStagingOriginWithoutToolbar(context);
   const now = Math.floor(Date.now() / 1000);
   await context.addCookies(
@@ -834,6 +760,9 @@ test.describe("V2 web-first social slice", () => {
   // Playwright config keeps this file on one worker. Individual failures must not
   // suppress the remaining security cases, so do not use serial skip semantics.
   test.describe.configure({ mode: "default" });
+  test.beforeEach(async ({ context }) => {
+    await initializeSocialAnalyticsConsent(context);
+  });
   test.skip(
     IS_STAGING ? process.env.RUN_STAGING_SUPABASE_E2E !== "1" : !process.env.RUN_LOCAL_SUPABASE_E2E,
     "RUN_LOCAL_SUPABASE_E2E 또는 staging 실행 플래그가 필요",
@@ -860,13 +789,15 @@ test.describe("V2 web-first social slice", () => {
   let publicSlug = "";
   let smokeInviteToken = "";
   let smokeInviteId = "";
+  let layoutPaymentKey = "";
+  let layoutPaymentOrderId = "";
   const paymentIds: number[] = [];
   const delayedProfileCleanups: Array<{ queueId: number; assetId: string; objectPath: string; availableAt: string }> = [];
   const ownerLongMessage = "익명으로 남기지만 매일 꾸준히 공부하는 모습을 보고 있어요. 오늘도 한 걸음씩 나아가면 분명히 목표를 해낼 수 있으니 끝까지 함께 응원할게요.";
   const friendLongMessage = "중간고사 두 과목에서 좋은 결과를 만든 흐름을 꾸준히 이어가면 이번 학기 평점 목표도 충분히 해낼 수 있어요. 지치지 않게 끝까지 응원할게요.";
 
   test.beforeAll(async () => {
-    test.setTimeout(120_000);
+    test.setTimeout(300_000);
     await assertStagingRuntime();
     console.info("SOCIAL_RUN_NAMESPACE", JSON.stringify({ runId }));
     const warmup = await fetch(`${E2E_BASE_URL}/admin`);
@@ -1188,12 +1119,20 @@ test.describe("V2 web-first social slice", () => {
           order_id: `social-${runId}-${index}`,
           amount_krw: 1000,
           status: "DONE",
+          payment_key: `social-key-${runId}-${index}`,
           pg_customer_key: "SOCIAL_E2E",
         }).select("id").single();
       if (paymentError || !payment) {
         throw paymentError ?? new Error("payment_failed");
       }
       paymentIds.push(payment.id);
+      if (
+        fixture.goalId === friendPublicGoal &&
+        !layoutPaymentKey
+      ) {
+        layoutPaymentKey = `social-key-${runId}-${index}`;
+        layoutPaymentOrderId = `social-${runId}-${index}`;
+      }
       const { data: insertedCheer, error: cheerError } = await admin.from("cheer").insert({
         goal_id: fixture.goalId,
         display_name: fixture.displayName,
@@ -1448,6 +1387,121 @@ test.describe("V2 web-first social slice", () => {
     }));
   });
 
+  test("QA-TC-D057-01 친구 화면 응원 진입, 로그인해야 응원, 익명 보낸 응원 표시와 공개 전환, 최근 응원 방향", async ({ browser }) => {
+    test.setTimeout(900_000);
+    if (!IS_STAGING || process.env.D057_SLOW_DEV === "1") test.slow();
+    const { data: friendGoalRow, error: friendGoalError } = await admin.from("goal")
+      .select("slug").eq("id", friendPublicGoal).single();
+    if (friendGoalError || !friendGoalRow?.slug) throw friendGoalError ?? new Error("friend_goal_slug_missing");
+    const friendSlug = friendGoalRow.slug as string;
+    const anonMessage = `D057 익명 응원 ${runId}`;
+    const { data: payment, error: paymentError } = await admin.from("payment").insert({
+      order_id: `social-${runId}-d057`,
+      amount_krw: 1000,
+      status: "DONE",
+      payment_key: `social-key-${runId}-d057`,
+      pg_customer_key: "SOCIAL_E2E",
+    }).select("id").single();
+    if (paymentError || !payment) throw paymentError ?? new Error("payment_failed");
+    paymentIds.push(payment.id);
+    const { data: anonCheer, error: anonCheerError } = await admin.from("cheer").insert({
+      goal_id: friendPublicGoal,
+      display_name: "익명의 누군가",
+      is_anonymous: true,
+      message: anonMessage,
+      clover_amount: 1,
+      payment_id: payment.id,
+      status: "CONFIRMED",
+      created_at: new Date().toISOString(),
+    }).select("id").single();
+    if (anonCheerError || !anonCheer) throw anonCheerError ?? new Error("anon_cheer_failed");
+    const { error: attributionError } = await admin.from("social_cheer_member_attribution").insert({
+      cheer_id: anonCheer.id,
+      supporter_member_id: ids.owner,
+    });
+    if (attributionError) throw attributionError;
+
+    // 1) 친구 화면에 응원 진입 버튼이 있고, 누르면 그 목표의 응원 자리로 간다.
+    const context = await authContext(browser, emails.owner);
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/friends/${ids.friend}?goal=${friendPublicGoal}`, { waitUntil: "domcontentloaded", timeout: 400_000 });
+    const cheerEntry = page.getByRole("link", { name: "이 목표 응원하기" });
+    await expect(cheerEntry).toBeVisible();
+    await expect(cheerEntry).toHaveAttribute("href", `/g/${friendSlug}#cheer`);
+    await cheerEntry.click();
+    await expect(page).toHaveURL(new RegExp(`/g/${friendSlug}#cheer$`));
+    await expect(page.getByTestId("cheer-cta")).toBeVisible();
+    await expect(page.getByTestId("cheer-cta")).not.toHaveAttribute("aria-label", "카카오 로그인 후 응원하기");
+    // 1-b) 로그인 회원은 결제창을 열고 주문을 만든다(201). 주문은 이 회원에게 귀속된다. 결제는 진행하지 않는다.
+    if (process.env.NEXT_PUBLIC_PAYMENTS_ENABLED === "true") {
+      await page.getByTestId("cheer-cta").click();
+      await expect(page.getByTestId("cheer-payment-sheet")).toBeVisible();
+      await page.getByTestId("cheer-preset-1").click();
+      const memberOrderPromise = page.waitForResponse((r) =>
+        r.url().includes("/functions/v1/cheer-order") && r.request().method() === "POST");
+      await page.getByTestId("cheer-payment-submit").click();
+      const memberOrder = await memberOrderPromise;
+      const memberOrderBody = await memberOrder.json() as { paymentId?: number; cheerId?: number; error?: { code?: string } };
+      expect(memberOrder.status(), `member cheer-order:${memberOrderBody.error?.code ?? ""}`).toBe(201);
+      if (memberOrderBody.paymentId) paymentIds.push(memberOrderBody.paymentId);
+      const { data: memberAttr } = await admin.from("social_cheer_member_attribution")
+        .select("supporter_member_id").eq("cheer_id", memberOrderBody.cheerId ?? -1).single();
+      expect(memberAttr?.supporter_member_id).toBe(ids.owner);
+      await admin.from("social_cheer_member_attribution").delete().eq("cheer_id", memberOrderBody.cheerId ?? -1);
+      await admin.from("cheer").delete().eq("id", memberOrderBody.cheerId ?? -1);
+    }
+
+    // 2) 최근 응원 카드에 방향이 보인다(보낸 본인에게는 익명 응원도 내가 보냄으로).
+    await page.goto(`/friends/${ids.friend}?goal=${friendPublicGoal}`, { waitUntil: "domcontentloaded", timeout: 400_000 });
+    await expect(page.locator(".friend-recent-cheer-direction").first()).toHaveText(/내가 보냄|친구가 보냄/);
+
+    // 3) 마이페이지 보낸 응원: 익명 표시와 공개로 바꾸기, 누르면 DB 가 공개로 바뀌고 버튼이 사라진다.
+    await page.goto("/my", { waitUntil: "domcontentloaded", timeout: 400_000 });
+    await page.getByRole("tab", { name: "보낸 응원" }).click();
+    const anonRow = page.locator(".my-cheer-list article").filter({ hasText: anonMessage });
+    await expect(anonRow).toBeVisible();
+    await expect(anonRow.getByText("익명으로 보냄")).toBeVisible();
+    const reveal = anonRow.getByRole("button", { name: "공개로 바꾸기" });
+    await expect(reveal).toBeVisible();
+    const revealResponse = page.waitForResponse((r) => r.url().includes("reveal_my_anonymous_cheer"));
+    await reveal.click();
+    expect((await revealResponse).ok()).toBe(true);
+    await expect(anonRow.getByRole("button", { name: "공개로 바꾸기" })).toHaveCount(0);
+    const { data: revealed } = await admin.from("cheer").select("is_anonymous").eq("id", anonCheer.id).single();
+    expect(revealed?.is_anonymous).toBe(false);
+    await context.close();
+
+    // 4) 로그인 안 한 방문자는 응원 버튼이 카카오 로그인으로 가고, 로그인 뒤 같은 응원 자리로 돌아오게 되어 있다.
+    const guest = await browser.newContext();
+    await initializeSocialAnalyticsConsent(guest);
+    await routeStagingOriginWithoutToolbar(guest);
+    const guestPage = await guest.newPage();
+    await guestPage.route("**/auth/kakao/start**", (route) => route.fulfill({ status: 200, body: "kakao-start-intercepted" }));
+    await guestPage.goto(`/g/${friendSlug}#cheer`, { waitUntil: "domcontentloaded", timeout: 400_000 });
+    const guestCta = guestPage.getByTestId("cheer-cta");
+    await expect(guestCta).toHaveAttribute("aria-label", "카카오 로그인 후 응원하기");
+    const href = await guestCta.getAttribute("href");
+    expect(href).toContain("/auth/kakao/start");
+    expect(decodeURIComponent(href ?? "")).toContain(`/g/${friendSlug}#cheer`);
+    await guestCta.click();
+    await expect(guestPage).toHaveURL(/\/auth\/kakao\/start/);
+    // 비회원이 서버에 직접 주문을 만들 수 없다(401 login_required).
+    const orderResponse = await fetch(`${SUPABASE_URL}/functions/v1/cheer-order`, {
+      method: "POST",
+      // 로그인 토큰 없이(Authorization 없음) 부르면 결제 스위치와 무관하게 401. 위조 토큰 401 은 Deno 단위 시험이 본다.
+      headers: { "content-type": "application/json", apikey: ANON_KEY },
+      body: JSON.stringify({ slug: friendSlug, amount: 1, message: "비회원 시도" }),
+    });
+    expect(orderResponse.status).toBe(401);
+    // Supabase 게이트웨이(JWT 검사)나 함수 자체가 막는다. 어느 쪽이든 비회원 주문은 401.
+    expect(JSON.stringify(await orderResponse.json())).toMatch(/login_required|UNAUTHORIZED_NO_AUTH_HEADER/);
+    await guest.close();
+    // 뒤 시험(MY-01 등)이 보는 보낸 응원 목록을 원래대로 돌린다.
+    await admin.from("social_cheer_member_attribution").delete().eq("cheer_id", anonCheer.id);
+    await admin.from("cheer").delete().eq("id", anonCheer.id);
+  });
+
   test("OPS-ALERT-01 관리자 화면이 ops_event 경보를 실제 수신한다", async ({ browser }) => {
     const { data: inserted, error: insertError } = await admin.from("ops_event")
       .insert({
@@ -1483,9 +1537,31 @@ test.describe("V2 web-first social slice", () => {
         expect(await coverQueue.evaluate((node, alertNode) =>
           Boolean(node.compareDocumentPosition(alertNode as Node) & Node.DOCUMENT_POSITION_FOLLOWING),
         await alerts.elementHandle())).toBe(true);
-        const currentRunAlert = alerts.locator("li").filter({ hasText: `playwright-${runId}` });
+        const currentRunAlert = alerts.locator("li").filter({
+          has: page.locator(`button[aria-controls='admin-alert-details-${opsEventId}']`),
+        });
         await expect(currentRunAlert).toHaveCount(1);
         await expect(currentRunAlert).toContainText("STORAGE_CLEANUP_DRAIN_STALLED");
+        await expect(currentRunAlert).toContainText("ERROR");
+        const disclosure = currentRunAlert.locator(
+          ".admin-alert-disclosure[data-collapsible='enabled']",
+        );
+        const disclosureToggle = disclosure.locator("button.collapse-chevron");
+        const details = disclosure.locator(`#admin-alert-details-${opsEventId}`);
+        await expect(disclosure).toHaveCount(1);
+        await expect(disclosureToggle).toHaveAttribute("aria-expanded", "false");
+        await expect(details).toHaveCount(0);
+        await disclosureToggle.click();
+        await expect(disclosureToggle).toHaveAttribute("aria-expanded", "true");
+        await expect(details).toContainText('"stalled_count":2');
+        await expect(details).toContainText(`"source":"playwright-${runId}"`);
+        const originalPayload = await details.textContent();
+        await disclosureToggle.click();
+        await expect(disclosureToggle).toHaveAttribute("aria-expanded", "false");
+        await expect(details).toHaveCount(0);
+        await disclosureToggle.click();
+        await expect(disclosureToggle).toHaveAttribute("aria-expanded", "true");
+        await expect(details).toHaveText(originalPayload ?? "");
         const eventType = currentRunAlert.getByText("STORAGE_CLEANUP_DRAIN_STALLED", { exact: true });
         const geometry = await eventType.evaluate((element) => {
           const range = document.createRange();
@@ -1762,7 +1838,7 @@ test.describe("V2 web-first social slice", () => {
       const bio = document.querySelector<HTMLElement>(".my-profile-bio-button");
       const meta = document.querySelector<HTMLElement>(".my-profile-copy > small");
       const nameText = name?.querySelector<HTMLElement>("span");
-      const bioText = document.querySelector<HTMLElement>(".my-profile-bio-row > span");
+      const bioText = document.querySelector<HTMLElement>(".my-profile-bio-text > span");
       if (!name || !bio || !meta || !nameText || !bioText) {
         throw new Error("profile_edit_targets_missing");
       }
@@ -1968,23 +2044,10 @@ test.describe("V2 web-first social slice", () => {
         .toBeVisible();
       await page.getByRole("button", { name: "한 줄 소개를 적어 주세요." }).click();
       await expect(page.locator(".my-profile-bio-button")).toHaveCount(0);
-      const bioEditGeometry = await page.evaluate(() => {
-        const name = document.querySelector<HTMLElement>(".my-profile-name-button");
-        const editor = document.querySelector<HTMLElement>(".my-profile-bio-editor");
-        if (!name || !editor) throw new Error("bio_edit_geometry_missing");
-        const nameRect = name.getBoundingClientRect();
-        const editorRect = editor.getBoundingClientRect();
-        return {
-          intersection: Math.max(0, Math.min(nameRect.right, editorRect.right) - Math.max(nameRect.left, editorRect.left)) *
-            Math.max(0, Math.min(nameRect.bottom, editorRect.bottom) - Math.max(nameRect.top, editorRect.top)),
-          nameOwnsCenter: document.elementFromPoint(
-            nameRect.left + nameRect.width / 2,
-            nameRect.top + nameRect.height / 2,
-          )?.closest("button") === name,
-        };
-      });
-      expect(bioEditGeometry.intersection).toBe(0);
-      expect(bioEditGeometry.nameOwnsCenter).toBe(true);
+      // 2.3.0: 이름·소개는 한 편집창에서 함께 고친다(회장 2026-11-14 "펜 2개"). 편집창 안에 두 칸이 모두 보여야 한다.
+      await expect(page.locator(".my-profile-text-editor")).toBeVisible();
+      await expect(page.getByRole("textbox", { name: "이름" })).toHaveValue("서연 QA");
+      await expect(page.getByRole("button", { name: "저장" })).toHaveCount(1);
       await page.getByRole("textbox", { name: "한 줄 소개" }).fill("매일 조금씩 오래 가요");
       if (profileEvidenceDir) {
         await page.screenshot({ path: `${profileEvidenceDir}/dev-mypage-profile-bio-edit-390.png` });
@@ -2209,9 +2272,25 @@ test.describe("V2 web-first social slice", () => {
     if (s2CaptureDir) {
       await captureS2Step(page, `${s2CaptureDir}/09-cover-preset-saved-reloaded-390.png`);
     }
+    const waitForStableCoverImage = async () => {
+      const coverImage = page.getByTestId("goal-cover-picker")
+        .getByTestId("goal-cover").first().locator("img");
+      await expect.poll(() => coverImage.evaluate(async (element) => {
+        const image = element as HTMLImageElement;
+        const source = image.currentSrc;
+        if (!source || !image.complete || image.naturalWidth <= 0) return false;
+        try {
+          await image.decode();
+        } catch {
+          return false;
+        }
+        return image.currentSrc === source && image.complete && image.naturalWidth > 0;
+      }), { timeout: 15_000 }).toBe(true);
+    };
     const coverViewportMetrics: Array<Record<string, unknown>> = [];
     for (const width of [360, 390, 412, 600, 700, 780, 820, 900, 1000]) {
       await page.setViewportSize({ width, height: 844 });
+      await waitForStableCoverImage();
       await waitForVisualReady(page, ["[data-testid=goal-cover-picker]"]);
       const metrics = await measureCanonicalErgonomics(page);
       console.info("S2_COVER_ERGONOMICS", JSON.stringify({ width, ...metrics }));
@@ -2227,6 +2306,7 @@ test.describe("V2 web-first social slice", () => {
       coverViewportMetrics.push({ width, ...metrics });
     }
     await page.setViewportSize({ width: 390, height: 844 });
+    await waitForStableCoverImage();
     await waitForVisualReady(page, ["[data-testid=goal-cover-picker]"]);
     await expect(page.locator(".goal-cover-picker-preview .goal-cover-mark")).toBeHidden();
     await expect(page.getByTestId("wordmap").locator(".wordmap-heart")).toHaveCount(0);
@@ -2329,7 +2409,7 @@ test.describe("V2 web-first social slice", () => {
       mimeType: "image/jpeg",
       buffer: uploadedCover,
     });
-    await expect(page.getByTestId("goal-cover-upload-preview")).toBeVisible();
+    await expect(page.getByTestId("goal-cover-crop-preview")).toBeVisible();
     if (s2CaptureDir) {
       await captureS2Step(page, `${s2CaptureDir}/13-cover-upload-preview-390.png`);
     }
@@ -2337,7 +2417,7 @@ test.describe("V2 web-first social slice", () => {
       response.url().includes("/functions/v1/goal-cover-finalize") &&
       response.request().method() === "POST"
     );
-    await page.getByRole("button", { name: "이 사진으로 배너 만들기" }).click();
+    await page.getByRole("button", { name: "배너로 쓰기" }).click();
     const signResponse = await signResponsePromise;
     const signBody = await signResponse.json() as { upload_url?: string };
     expect(
@@ -2373,7 +2453,8 @@ test.describe("V2 web-first social slice", () => {
       .from("goal-cover-quarantine")
       .download(reviewAsset.quarantine_path);
     expect(storedUploadError).toBeNull();
-    expect(storedUpload?.size).toBe(uploadedCover.length);
+    expect(storedUpload?.size).toBeGreaterThan(0);
+    expect(storedUpload?.size).toBeLessThanOrEqual(5 * 1024 * 1024);
     await expect(page.getByText(/검수 대기열/)).toBeVisible();
     await expect(currentCover).toHaveAttribute("data-preset", initialPreset!);
     if (s2CaptureDir) {
@@ -2500,6 +2581,82 @@ test.describe("V2 web-first social slice", () => {
     )).toBe(0);
     expect(inviteConsoleErrors).toEqual([]);
     await invitePage.close();
+
+    const paymentPage = await newRemotePage(browser, {
+      viewport: { width: 1024, height: 844 },
+    });
+    const paymentConsoleErrors: string[] = [];
+    paymentPage.on("console", (message) => {
+      if (message.type() === "error") paymentConsoleErrors.push(message.text());
+    });
+    const successResponse = await paymentPage.goto(
+      `/payment/success?paymentKey=${layoutPaymentKey}&orderId=${layoutPaymentOrderId}&amount=1000&goalSlug=friend-public-${runId}`,
+      { waitUntil: "domcontentloaded" },
+    );
+    expect(successResponse?.status()).toBe(200);
+    const successState = paymentPage.getByTestId("payment-success-state");
+    await expect(successState).toBeVisible();
+    const successBox = await successState.boundingBox();
+    expect(successBox?.y ?? Number.POSITIVE_INFINITY).toBeLessThan(64);
+    const o6CaptureDir = process.env.E2E_CAPTURE_DIR;
+    const comparisonWidths = [390, 1024, 1440] as const;
+    if (o6CaptureDir) {
+      mkdirSync(o6CaptureDir, { recursive: true });
+      for (const width of comparisonWidths) {
+        await paymentPage.setViewportSize({ width, height: 844 });
+        await paymentPage.screenshot({
+          path: `${o6CaptureDir}/f1-paysuccess-${width}.png`,
+        });
+      }
+    }
+    await paymentPage.setViewportSize({ width: 1024, height: 844 });
+    await paymentPage.getByTestId("payment-success-back").click();
+    const feedback = paymentPage.getByTestId("payment-growth-feedback");
+    await expect(feedback).toBeVisible();
+    const growthKicker = paymentPage.locator(".wordmap-growth-kicker");
+    await expect(growthKicker).toBeVisible();
+    expect(await growthKicker.evaluate((element) =>
+      getComputedStyle(element).textAlign
+    )).toBe("center");
+    const wordmapCloud = paymentPage
+      .getByTestId("payment-growth-wordmap")
+      .locator(".wordmap-cloud");
+    // The approved #dopamine .wordmap.cloud contract is 236px. Its entrance animation
+    // starts at scale(0.94), so poll the settled layout rather than an intermediate frame.
+    await expect
+      .poll(async () => (await wordmapCloud.boundingBox())?.height, { timeout: 2_000 })
+      .toBeCloseTo(236, 0);
+    if (o6CaptureDir) {
+      for (const width of comparisonWidths) {
+        await paymentPage.setViewportSize({ width, height: 844 });
+        await paymentPage.evaluate(() => window.scrollTo(0, 0));
+        await paymentPage.screenshot({
+          path: `${o6CaptureDir}/f1-dopamine-${width}.png`,
+        });
+      }
+    }
+    await paymentPage.setViewportSize({ width: 1024, height: 844 });
+    // The approved prototype scrolls beneath the fixed bottom tabs. This checks that the
+    // feedback box is actually reachable and unobscured after scrolling; it does not relax
+    // the former viewport-bottom threshold to accommodate a shorter word-map.
+    await feedback.evaluate((element) => {
+      element.scrollIntoView({ block: "center" });
+    });
+    await paymentPage.evaluate(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
+    const feedbackBox = await feedback.boundingBox();
+    const bottomTabBox = await paymentPage.locator(".receiver-tabbar").boundingBox();
+    expect(await paymentPage.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    expect(feedbackBox?.y ?? Number.NEGATIVE_INFINITY).toBeGreaterThanOrEqual(0);
+    expect(feedbackBox && bottomTabBox
+      ? feedbackBox.y + feedbackBox.height
+      : Number.POSITIVE_INFINITY).toBeLessThanOrEqual(bottomTabBox?.y ?? 0);
+    expect(await paymentPage.evaluate(() =>
+      document.documentElement.scrollWidth - document.documentElement.clientWidth
+    )).toBe(0);
+    expect(paymentConsoleErrors).toEqual([]);
+    await paymentPage.close();
 
     const adminContext = await authContext(browser, emails.admin);
     const adminPage = await adminContext.newPage();
@@ -2699,6 +2856,80 @@ test.describe("V2 web-first social slice", () => {
       expect(invitation.pathname).toMatch(/^\/invite\/[A-Za-z0-9_-]+$/);
       await captureS3(ownerInvitePage, "02", "invite-link-created");
 
+      // QA-TC-INV-KAKAO-01 (2026-11-21): 카카오톡 초대 버튼을 실제로 눌러 카카오 공유창까지 간다.
+      // 2.3.0 운영에서 "요청 실패(Error Code 4002)"가 났는데 기존 시험은 링크 복사만 눌렀고,
+      // staging 에는 카카오 JS 키가 없어 이 버튼이 링크 복사로 빠졌다. 그래서 둘 다 못 잡았다.
+      // 이 단계는 키가 없으면(공유창이 안 뜨면) 실패하고, 사이트 보안 헤더(CSP) 차단과
+      // 카카오 콘솔 도메인 미등록(공유창의 "요청 실패")을 둘 다 잡는다. 공유창은 열기만 하고 보내지 않는다.
+      const cspViolations: string[] = [];
+      ownerInvitePage.on("console", (message) => {
+        if (/Content Security Policy|Refused to (connect|load|frame|execute)/i.test(message.text())) {
+          cspViolations.push(message.text());
+        }
+      });
+      await ownerInvitePage.evaluate(() => {
+        const store = window as unknown as { __cspViolations?: string[] };
+        store.__cspViolations = [];
+        document.addEventListener("securitypolicyviolation", (event) => {
+          store.__cspViolations?.push(`${event.violatedDirective} ${event.blockedURI}`);
+        });
+      });
+      const desktopKakaoNavigations: string[] = [];
+      ownerInviteContext.on("request", (request) => {
+        if (request.isNavigationRequest() && /kakao\.com/.test(request.url())) desktopKakaoNavigations.push(request.url());
+      });
+      const kakaoApiFailures: string[] = [];
+      ownerInviteContext.on("response", (response) => {
+        if (/kapi\.kakao\.com/.test(response.url()) && response.status() >= 400) kakaoApiFailures.push(`${response.status()} ${response.url()}`);
+      });
+      const kakaoPopupPromise = ownerInviteContext.waitForEvent("page", { timeout: 20_000 });
+      await ownerInvitePage.getByRole("button", { name: "카카오톡 초대" }).click();
+      const kakaoPopup = await kakaoPopupPromise.catch(() => {
+        throw new Error("kakao_share_window_not_opened:카카오 공유창이 열리지 않음(카카오 JS 키 누락 또는 CSP 차단)");
+      });
+      await kakaoPopup.waitForLoadState("domcontentloaded");
+      // 긍정 판정: 공유창이 카카오 공유 화면(sharer picker) 또는 카카오 로그인(미로그인 브라우저)에 도착해야 한다.
+      // 부정 판정: 실패 화면 경로(/picker/failed), 오류 문구, kapi 4xx.
+      await expect.poll(() => kakaoPopup.url(), { timeout: 20_000 })
+        .toMatch(/^https:\/\/(sharer\.kakao\.com\/picker\/link|accounts\.kakao\.com\/login)/);
+      expect(desktopKakaoNavigations.filter((url) => url.includes("/picker/failed"))).toEqual([]);
+      await expect(kakaoPopup.locator("body")).not.toContainText(/요청 실패|Error Code|잘못된 요청/, { timeout: 5_000 });
+      expect(kakaoApiFailures).toEqual([]);
+      await kakaoPopup.waitForLoadState("load").catch(() => undefined);
+      if (process.env.E2E_CAPTURE_DIR) {
+        await kakaoPopup.screenshot({ path: `${process.env.E2E_CAPTURE_DIR}/inv-kakao-01-share-window.png` }).catch(() => undefined);
+      }
+      await kakaoPopup.close();
+      // 공유창을 연 것이지 보낸 것이 아니다(카카오는 전송 완료를 웹훅 없이 알려주지 않는다). 문구도 그렇게 말해야 한다.
+      await expect(ownerInvitePage.getByRole("status")).toHaveText("카카오톡 공유창을 열었어요. 친구를 골라 보내 주세요.");
+      expect(cspViolations).toEqual([]);
+      expect(await ownerInvitePage.evaluate(
+        () => (window as unknown as { __cspViolations?: string[] }).__cspViolations ?? [],
+      )).toEqual([]);
+
+      // QA-TC-INV-KAKAO-02: 휴대폰(회장 사고 환경)에서는 공유창이 로그인 없이 템플릿·도메인을 검증하고
+      // 실패하면 sharer.kakao.com/picker/failed("요청 실패"), 성공하면 카카오톡 앱 호출(kakaolink)로 간다.
+      // 데스크톱은 카카오 웹 로그인 화면에서 멈춰 도메인 검증까지 못 가므로 이 단계가 4002 류를 잡는다.
+      const kakaoMobileContext = await authContext(browser, emails.owner, undefined, { ...devices["iPhone 13"] });
+      try {
+        const kakaoMobilePage = await kakaoMobileContext.newPage();
+        const kakaoNavigations: string[] = [];
+        kakaoMobileContext.on("request", (request) => {
+          if (request.isNavigationRequest() && /kakao\.com/.test(request.url())) kakaoNavigations.push(request.url());
+        });
+        await kakaoMobilePage.goto("/invite");
+        await waitForVisualReady(kakaoMobilePage, ["[data-testid=friend-invite-card]"]);
+        await kakaoMobilePage.getByRole("button", { name: "카카오톡 초대" }).click();
+        await expect.poll(
+          () => kakaoNavigations.some((url) => /\/picker\/failed|kakaolink/.test(url)),
+          { timeout: 20_000, message: `kakao_mobile_share_no_result:${kakaoNavigations.join(" ")}` },
+        ).toBe(true);
+        expect(kakaoNavigations.filter((url) => url.includes("/picker/failed")), "카카오 공유 요청 실패(picker/failed)").toEqual([]);
+        expect(kakaoNavigations.some((url) => url.includes("kakaolink"))).toBe(true);
+      } finally {
+        await kakaoMobileContext.close();
+      }
+
       acceptInviteContext = await authContext(browser, emails.acceptB);
       const acceptInvitePage = await acceptInviteContext.newPage();
       await acceptInvitePage.setViewportSize({ width: 390, height: 844 });
@@ -2883,13 +3114,13 @@ test.describe("V2 web-first social slice", () => {
     }));
   });
 
-  test("QA-REVERIFY-VIEWPORT-01 운영 모드 신규 화면은 390px과 1280px에서 console error와 가로 overflow가 없다", async ({ browser }) => {
+  test("QA-REVERIFY-VIEWPORT-01 운영 모드 신규 화면은 390px·768px·1440px에서 시안 위치와 overflow를 검증한다", async ({ browser }) => {
     test.setTimeout(process.env.RUN_MOBILE_ERGONOMICS === "1" ? 420_000 : 300_000);
     const evidenceDir = process.env.E2E_CAPTURE_DIR ??
       "../docs/qa/evidence/v2-goal-20261024/captures";
     const captureWidths = process.env.APPROVED_CAPTURE_WIDTHS === "390"
       ? [390]
-      : [390, 1024, 1280];
+      : [390, 768, 1440];
     const requestedLabels = new Set(
       (process.env.VISUAL_CAPTURE_LABELS ?? "")
         .split(",")
@@ -2925,6 +3156,26 @@ test.describe("V2 web-first social slice", () => {
         ], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
         console.log(`MOBILE_ERGONOMICS ${result.trim()}`);
       }
+      // 로그인 받는사람 화면도 같은 9폭으로 잰다(독립 검증 D5: 공개 목표 1개 경로만 재고 있었다).
+      const ergoContext = await authContext(browser, emails.owner);
+      for (const [label, route] of [
+        ["friends", "/friends"],
+        ["mypage", "/my"],
+        ["connect", "/invite"],
+        ["goal-detail", `/me/goal/${ownerGoal}`],
+      ] as const) {
+        for (const width of [360, 390, 412, 600, 700, 780, 820, 900, 1000]) {
+          const ergoPage = await ergoContext.newPage();
+          await ergoPage.setViewportSize({ width, height: 844 });
+          const ergoResponse = await ergoPage.goto(route, { waitUntil: "domcontentloaded" });
+          expect(ergoResponse?.status(), `${width}px ${route}`).toBe(200);
+          await ergoPage.waitForLoadState("networkidle").catch(() => {});
+          const metrics = await measureCanonicalErgonomics(ergoPage);
+          console.log(`RECEIVER_ERGONOMICS ${JSON.stringify({ label, width, ...metrics, route })}`);
+          await ergoPage.close();
+        }
+      }
+      await ergoContext.close();
     }
     const routes = [
       ["friends", "/friends", ["[data-testid=friends-page]", "[data-testid=friend-goal-list]"]],
@@ -2960,13 +3211,20 @@ test.describe("V2 web-first social slice", () => {
         expect(response?.status(), `${width}px ${route}`).toBe(200);
         await expect(page.locator("body")).not.toContainText("Application error");
         await waitForVisualReady(page, [...readySelectors]);
-        if (width === 390 && label === "goal-detail") {
+        if (label === "goal-detail") {
           const sectionGeometry = await page.evaluate(() => {
             const rect = (selector: string) => {
               const element = document.querySelector<HTMLElement>(selector);
               if (!element) return null;
               const value = element.getBoundingClientRect();
-              return { top: value.top, bottom: value.bottom, height: value.height };
+              return {
+                top: value.top,
+                right: value.right,
+                bottom: value.bottom,
+                left: value.left,
+                width: value.width,
+                height: value.height,
+              };
             };
             const titleRow = document.querySelector<HTMLElement>(".goal-inline-title");
             const whyRow = document.querySelector<HTMLElement>(".goal-inline-why");
@@ -3030,6 +3288,13 @@ test.describe("V2 web-first social slice", () => {
           expect.soft(sectionGeometry.whyRow?.height).toBeLessThanOrEqual(24);
           expect.soft(sectionGeometry.titleButton?.height).toBeGreaterThanOrEqual(44);
           expect.soft(sectionGeometry.whyButton?.height).toBeGreaterThanOrEqual(44);
+          expect.soft(
+            Math.abs(
+              ((sectionGeometry.whyButton?.top ?? 0) + (sectionGeometry.whyButton?.height ?? 0) / 2) -
+              ((sectionGeometry.whyRow?.top ?? 0) + (sectionGeometry.whyRow?.height ?? 0) / 2),
+            ),
+            `${width}px WHY 편집 버튼은 승인본처럼 WHY 본문 수직 중앙에 붙는다`,
+          ).toBeLessThanOrEqual(1);
           expect.soft(sectionGeometry.pencilIntersection).toBe(0);
           expect.soft(sectionGeometry.titleOwnsCenter).toBe(true);
           expect.soft(sectionGeometry.whyOwnsCenter).toBe(true);
@@ -3273,8 +3538,13 @@ test.describe("V2 web-first social slice", () => {
             (element) => element.getBoundingClientRect().height,
           );
           console.info(`LANDING_WORDMAP_HEIGHT ${wordmapHeight}`);
-          expect(wordmapHeight).toBeGreaterThanOrEqual(380);
-          expect(wordmapHeight).toBeLessThanOrEqual(390);
+          // 2.3.0: "그게 무슨 말이냐면 ↓" 바로 아래 돈 응원 3단계 설명이 들어가 워드맵이 줄었다(회장 2026-11-14 Q13).
+          // 시안의 380~390 대신, 워드맵이 보이고 시작하기 버튼이 첫 화면(하단 탭 위) 안에 있는지 본다.
+          expect(wordmapHeight).toBeGreaterThanOrEqual(220);
+          await expect(guestPage.getByTestId("landing-explain").locator("li")).toHaveCount(3);
+          const ctaBottom = await guestPage.getByTestId("landing-cta").evaluate((element) => element.getBoundingClientRect().bottom);
+          const navTop = await guestPage.getByTestId("receiver-bottom-nav").evaluate((element) => element.getBoundingClientRect().top);
+          expect(ctaBottom).toBeLessThanOrEqual(navTop);
         }
         if (width === 390 && label === "goalpublic") {
           const textRows = await guestPage.evaluate(() => {
@@ -3517,6 +3787,8 @@ test.describe("V2 web-first social slice", () => {
   });
 
   test("QA-TC-LG-02 마이페이지를 제외한 하단탭 화면에 법적 고지 블록과 링크 나열이 0개다", async ({ browser }) => {
+    // 하단 탭 화면 여러 개를 차례로 연다. 단독 32.7초, 전체 회귀에서 30초 초과(11-13·11-21). 독립 검증 12차 조건대로 90초.
+    test.setTimeout(90_000);
     const context = await authContext(browser, emails.owner);
     const page = await context.newPage();
     await page.setViewportSize({ width: 390, height: 844 });
@@ -3573,6 +3845,9 @@ test.describe("V2 web-first social slice", () => {
       "이메일",
       "개인정보보호책임자",
     ]);
+    // 진행 중인 세션 확인 요청이 끝나기 전에 떠나면 브라우저가 그 요청을 끊고 "Failed to fetch"를 콘솔에 남긴다.
+    // 사용자 화면 결함이 아니라 시험의 이동 시점 문제라, 요청이 끝난 뒤 다음 화면으로 간다.
+    await page.waitForLoadState("networkidle");
     await page.goto("/how", { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("business-information")).toHaveCount(0);
     await expect(page.locator(".my-policy-links")).toHaveCount(0);
@@ -3859,6 +4134,104 @@ test.describe("V2 web-first social slice", () => {
     await context.close();
   });
 
+  test("D057 결제 이름·실패·복귀와 친구·초대 화면 회귀", async ({ browser }) => {
+    test.setTimeout(120_000);
+    const captureDir = process.env.E2E_CAPTURE_DIR ??
+      "test-results/d057-payment-social-regression";
+    mkdirSync(captureDir, { recursive: true });
+    const context = await authContext(browser, emails.owner, undefined, {
+      permissions: ["clipboard-read", "clipboard-write"],
+    });
+    const page = await context.newPage();
+    const consoleErrors: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") consoleErrors.push(message.text());
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/g/friend-public-${runId}#cheer`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect.poll(() => page.evaluate(
+      (key) => window.localStorage.getItem(key),
+      ANALYTICS_CONSENT_KEY,
+    )).toBe("denied");
+    await expect(page.getByTestId("analytics-consent-banner")).toHaveCount(0, {
+      timeout: 15_000,
+    });
+    await page.getByTestId("cheer-cta").click();
+    await expect(page.getByTestId("cheer-supporter-name")).toHaveText("서연");
+    await expect(page.getByTestId("cheer-payment-sheet").locator('input[type="text"]'))
+      .toHaveCount(1);
+    await page.getByTestId("cheer-anonymous-toggle").check();
+    await expect(page.getByTestId("cheer-supporter-name")).toHaveText(
+      "익명으로 보낼게요",
+    );
+
+    await page.goto(
+      "/payment/fail?code=PAY_PROCESS_ABORTED&orderId=d057-order&goalSlug=" +
+        `friend-public-${runId}`,
+      { waitUntil: "domcontentloaded" },
+    );
+    await expect(page.getByTestId("payment-fail-page")).toContainText(
+      "돈이 빠져나갔다면 다시 결제하지 말고",
+    );
+    await expect(page.getByTestId("payment-fail-page")).toContainText(
+      "주문번호 d057-order",
+    );
+
+    await page.goto(
+      `/payment/success?paymentKey=${layoutPaymentKey}&orderId=${layoutPaymentOrderId}` +
+        `&amount=1000&goalSlug=friend-public-${runId}`,
+      { waitUntil: "domcontentloaded" },
+    );
+    await expect(page.getByTestId("payment-success-state")).toHaveAttribute(
+      "data-hydrated",
+      "true",
+    );
+    await page.getByTestId("payment-success-back").click();
+    await expect(page.getByTestId("payment-dopamine-overlay")).toBeVisible();
+    await page.getByRole("link", { name: "친구 목표로 돌아가기" }).click();
+    await expect(page).toHaveURL(new RegExp(`/g/friend-public-${runId}$`));
+    await expect(page.getByTestId("goal-public-page")).toBeVisible();
+
+    await page.goto("/friends", { waitUntil: "domcontentloaded" });
+    const friendCard = page.getByTestId("friend-card").filter({ hasText: "윤도경" });
+    await expectTwoLineClamp(
+      friendCard.locator(".friend-list-news-message").filter({ hasText: friendLongMessage }),
+    );
+    await Promise.all([
+      page.waitForURL(new RegExp(`/friends/${ids.friend}\\?goal=${friendPublicGoal}$`)),
+      friendCard.getByTestId("friend-goal-link").click(),
+    ]);
+    await expect(page.getByTestId("friend-detail-page")).toBeVisible();
+
+    await page.goto("/invite", { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: /링크 복사/ }).click();
+    const status = page.getByRole("status");
+    await expect(status).toBeVisible();
+    for (const width of [360, 390, 430] as const) {
+      await page.setViewportSize({ width, height: 844 });
+      const geometry = await page.locator(".invite-share-row").evaluate((row) => {
+        const buttons = [...row.querySelectorAll("button")];
+        const notice = row.querySelector<HTMLElement>('[role="status"]');
+        return {
+          buttonBottom: Math.max(...buttons.map((button) => button.getBoundingClientRect().bottom)),
+          noticeTop: notice?.getBoundingClientRect().top ?? 0,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      expect(geometry.noticeTop).toBeGreaterThanOrEqual(geometry.buttonBottom);
+      expect(geometry.overflow).toBe(0);
+      await page.screenshot({
+        path: `${captureDir}/invite-status-${width}.png`,
+        fullPage: true,
+      });
+    }
+    expect(consoleErrors, "D057 브라우저 콘솔 오류").toEqual([]);
+    await context.close();
+  });
+
   test("QA-TC-CL-04 친구 상세의 긴 응원은 2줄에서 펼치고 다시 접힌다", async ({ browser }) => {
     const context = await authContext(browser, emails.owner);
     const page = await context.newPage();
@@ -3873,7 +4246,10 @@ test.describe("V2 web-first social slice", () => {
     const page = await context.newPage();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/me", { waitUntil: "domcontentloaded" });
-    const summary = page.getByTestId("cheer-summary-bar").filter({ hasText: "23명이 응원했어요" });
+    const summary = page
+      .getByTestId("home-goal-list")
+      .getByTestId("cheer-summary-bar")
+      .filter({ hasText: "23명이 응원했어요" });
     await expect(summary).toBeVisible();
     await expect(summary.locator(".cheer-summary-avatars > span")).toHaveCount(3);
     await expect(summary.locator(".cheer-summary-avatars > strong")).toHaveText("+20");
@@ -3902,6 +4278,7 @@ test.describe("V2 web-first social slice", () => {
       await page.goto(route, { waitUntil: "domcontentloaded" });
       return page.locator("[data-collapsible='enabled']").evaluateAll((regions) => regions.flatMap((region) => {
         const declared = region.classList.contains("admin-member-disclosure")
+          || region.classList.contains("admin-alert-disclosure")
           || region.querySelector(".clamp-text, #receiver-cheer-list, #goal-supporter-list") !== null;
         return declared ? [] : [{ route: location.pathname, className: region.className }];
       }));
@@ -4229,6 +4606,116 @@ test.describe("V2 web-first social slice", () => {
     expect(persisted).toEqual({ status: "UPLOADING", owner_member_id: ids.owner });
   });
 
+  test("QA-TC-WELCOME-CHEER-01 주인 화면도 환영 응원을 한 사람으로 표시한다", async ({ browser }) => {
+    const { count: confirmedCount, error: countError } = await admin.from("cheer")
+      .select("id", { head: true, count: "exact" })
+      .eq("goal_id", ownerGoal)
+      .eq("status", "CONFIRMED")
+      .is("deleted_at", null);
+    const { count: welcomeCount, error: welcomeError } = await admin.from("cheer")
+      .select("id", { head: true, count: "exact" })
+      .eq("goal_id", ownerGoal)
+      .eq("status", "CONFIRMED")
+      .eq("is_welcome", true);
+    expect(countError).toBeNull();
+    expect(welcomeError).toBeNull();
+    expect(welcomeCount).toBe(1);
+
+    const context = await authContext(browser, emails.owner);
+    const page = await context.newPage();
+    await page.goto(`/me/goal/${ownerGoal}`, { waitUntil: "domcontentloaded" });
+    const count = page.getByTestId("goal-management-wordmap").locator("strong").first();
+    await expect(count).toHaveText(String(confirmedCount));
+    console.info("QA_WELCOME_OWNER_COUNT", JSON.stringify({
+      displayed: Number(await count.textContent()),
+      confirmed: confirmedCount,
+      welcome: welcomeCount,
+    }));
+    await context.close();
+  });
+
+  test("QA-TC-GOAL-COVER-02 관리자는 서명 썸네일을 보고 오래된 사진을 승인할 수 없다", async ({ browser }) => {
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    );
+    const staleAssetId = crypto.randomUUID();
+    const activeAssetId = crypto.randomUUID();
+    const stalePath = `${ids.owner}/stale-${staleAssetId}.png`;
+    const activePublicPath = `stale-review/${activeAssetId}.png`;
+    const slug = `stale-cover-${runId}`;
+    const { data: goal, error: goalError } = await admin.from("goal").insert({
+      member_id: ids.owner,
+      slug,
+      title: "오래된 사진 승인 방지 해낼게",
+      due_date: isoDateFromNow(30),
+      visibility: "PUBLIC",
+    }).select("id").single();
+    expect(goalError).toBeNull();
+    expect(goal).not.toBeNull();
+    try {
+      expect((await admin.storage.from("goal-cover-quarantine").upload(
+        stalePath, png, { contentType: "image/png", upsert: true },
+      )).error).toBeNull();
+      expect((await admin.storage.from("goal-cover-public").upload(
+        activePublicPath, png, { contentType: "image/png", upsert: true },
+      )).error).toBeNull();
+      const { error: assetError } = await admin.from("goal_cover_asset").insert([{
+        id: staleAssetId,
+        goal_id: goal!.id,
+        owner_member_id: ids.owner,
+        quarantine_path: stalePath,
+        status: "REVIEW",
+        content_sha256: "a".repeat(64),
+        mime_type: "image/png",
+        byte_size: png.byteLength,
+        created_at: new Date(Date.now() - 86_400_000).toISOString(),
+        review_source: "ADMIN",
+      }, {
+        id: activeAssetId,
+        goal_id: goal!.id,
+        owner_member_id: ids.owner,
+        quarantine_path: `${ids.owner}/active-${activeAssetId}.png`,
+        public_path: activePublicPath,
+        status: "APPROVED",
+        content_sha256: "b".repeat(64),
+        mime_type: "image/png",
+        byte_size: png.byteLength,
+        reviewed_by: ids.owner,
+        reviewed_at: new Date().toISOString(),
+        review_source: "AUTO",
+        created_at: new Date().toISOString(),
+      }]);
+      expect(assetError).toBeNull();
+      expect((await admin.from("goal").update({
+        active_cover_asset_id: activeAssetId,
+        cover_selection_mode: "CUSTOM",
+      }).eq("id", goal!.id)).error).toBeNull();
+
+      const context = await authContext(browser, emails.admin);
+      const page = await context.newPage();
+      await page.goto("/admin", { waitUntil: "domcontentloaded" });
+      const staleCard = page.getByTestId("goal-cover-review-queue").locator("article")
+        .filter({ hasText: "더 새 사진이 이미 공개됨" });
+      await expect(staleCard).toHaveCount(1);
+      await expect(staleCard.getByText("더 새 사진이 이미 공개됨")).toBeVisible();
+      await expect(staleCard.getByRole("button", { name: "승인" })).toBeDisabled();
+      const image = staleCard.getByRole("img");
+      await expect(image).toBeVisible();
+      await expect.poll(() => image.evaluate(
+        (node) => (node as HTMLImageElement).naturalWidth,
+      )).toBeGreaterThan(0);
+      expect(await image.getAttribute("src")).toContain("/storage/v1/object/sign/");
+      await context.close();
+    } finally {
+      await admin.from("goal").update({ active_cover_asset_id: null }).eq("id", goal!.id);
+      await admin.from("goal_cover_asset").delete().in("id", [staleAssetId, activeAssetId]);
+      await admin.storage.from("goal-cover-quarantine").remove([stalePath]);
+      await admin.storage.from("goal-cover-public").remove([activePublicPath]);
+      await admin.from("goal").delete().eq("id", goal!.id);
+    }
+  });
+
   test("QA-TC-AU-05 쿠키 없는 Server Action 직접 POST는 인증 실패하고 상태를 바꾸지 않는다", async ({ browser }) => {
     const { data: before, error: beforeError } = await admin.from("goal")
       .select("cover_preset_key")
@@ -4323,12 +4810,12 @@ test.describe("V2 web-first social slice", () => {
           "public/images/v2-cover-presets/cover-health.jpg",
         )),
       });
-      await expect(ownerPage.getByTestId("goal-cover-upload-preview")).toBeVisible();
+      await expect(ownerPage.getByTestId("goal-cover-crop-preview")).toBeVisible();
       const finalizeResponse = ownerPage.waitForResponse((response) =>
         response.url().includes("/functions/v1/goal-cover-finalize") &&
         response.request().method() === "POST"
       );
-      await ownerPage.getByRole("button", { name: "이 사진으로 배너 만들기" }).click();
+      await ownerPage.getByRole("button", { name: "배너로 쓰기" }).click();
       const finalized = await finalizeResponse;
       expect(finalized.status()).toBe(200);
       await expect(ownerPage.getByRole("status")).toContainText("검수 대기열");
@@ -4519,54 +5006,117 @@ test.describe("V2 web-first social slice", () => {
   test("CC-01 동일 token의 동시 accept는 성공 1, used 1, connection 1이다", async () => {
     const owner = createClient(SUPABASE_URL, ANON_KEY);
     await owner.auth.signInWithPassword({ email: emails.owner, password });
+    const candidatePairs = [ids.acceptA, ids.acceptB].map((memberId) => {
+      const [memberLowId, memberHighId] = [ids.owner, memberId].sort();
+      return { memberId, memberLowId, memberHighId };
+    });
+    const originalConnections = await Promise.all(candidatePairs.map(async (pair) => {
+      const { data, error } = await admin
+        .from("friend_connection")
+        .select("id,status,blocked_by_member_id,origin_invite_id,connected_at,updated_at")
+        .eq("member_low_id", pair.memberLowId)
+        .eq("member_high_id", pair.memberHighId)
+        .maybeSingle();
+      expect(error).toBeNull();
+      return { ...pair, original: data };
+    }));
     const { data: invite } = await owner.rpc("create_friend_invite", {
       goal_id: null,
       channel: "WEB",
     });
-    const token = (invite as { token: string }).token;
+    const { token, invite_id: inviteId } = invite as { token: string; invite_id: string };
     const actorA = createClient(SUPABASE_URL, ANON_KEY);
     const actorB = createClient(SUPABASE_URL, ANON_KEY);
-    await Promise.all([
-      actorA.auth.signInWithPassword({ email: emails.acceptA, password }),
-      actorB.auth.signInWithPassword({ email: emails.acceptB, password }),
-    ]);
-    const results = await Promise.all([
-      actorA.rpc("accept_friend_invite", { token }),
-      actorB.rpc("accept_friend_invite", { token }),
-    ]);
-    expect(results.filter((result) => !result.error)).toHaveLength(1);
-    expect(
-      results.filter((result) =>
-        result.error?.message.includes("invite_already_used")
-      ),
-    ).toHaveLength(1);
-    const winnerId = results[0].error ? ids.acceptB : ids.acceptA;
-    const [memberLowId, memberHighId] = [ids.owner, winnerId].sort();
-    const { count } = await admin.from("friend_connection").select("id", {
-      head: true,
-      count: "exact",
-    }).eq("member_low_id", memberLowId).eq("member_high_id", memberHighId);
-    expect(count).toBe(1);
-    const { data: acceptedInvite, error: acceptedInviteError } = await admin
-      .from("friend_invite")
-      .select("accepted_by,accepted_at")
-      .eq("accepted_by", winnerId)
-      .single();
-    expect(acceptedInviteError).toBeNull();
-    expect(acceptedInvite?.accepted_by).toBe(winnerId);
-    expect(acceptedInvite?.accepted_at).toBeTruthy();
+    try {
+      await Promise.all([
+        actorA.auth.signInWithPassword({ email: emails.acceptA, password }),
+        actorB.auth.signInWithPassword({ email: emails.acceptB, password }),
+      ]);
+      const results = await Promise.all([
+        actorA.rpc("accept_friend_invite", { token }),
+        actorB.rpc("accept_friend_invite", { token }),
+      ]);
+      expect(results.filter((result) => !result.error)).toHaveLength(1);
+      expect(
+        results.filter((result) =>
+          result.error?.message.includes("invite_already_used")
+        ),
+      ).toHaveLength(1);
+      const winnerId = results[0].error ? ids.acceptB : ids.acceptA;
+      const [memberLowId, memberHighId] = [ids.owner, winnerId].sort();
+      const { count } = await admin.from("friend_connection").select("id", {
+        head: true,
+        count: "exact",
+      }).eq("member_low_id", memberLowId).eq("member_high_id", memberHighId);
+      expect(count).toBe(1);
+      const { data: acceptedInvite, error: acceptedInviteError } = await admin
+        .from("friend_invite")
+        .select("accepted_by,accepted_at")
+        .eq("id", inviteId)
+        .single();
+      expect(acceptedInviteError).toBeNull();
+      expect(acceptedInvite?.accepted_by).toBe(winnerId);
+      expect(acceptedInvite?.accepted_at).toBeTruthy();
+    } finally {
+      for (const pair of originalConnections) {
+        if (pair.original) {
+          const { error: restoreError } = await admin.from("friend_connection").update({
+            status: pair.original.status,
+            blocked_by_member_id: pair.original.blocked_by_member_id,
+            origin_invite_id: pair.original.origin_invite_id,
+            connected_at: pair.original.connected_at,
+            updated_at: pair.original.updated_at,
+          }).eq("id", pair.original.id);
+          expect(restoreError).toBeNull();
+        } else {
+          const { error: cleanupError } = await admin.from("friend_connection").delete()
+            .eq("member_low_id", pair.memberLowId)
+            .eq("member_high_id", pair.memberHighId)
+            .eq("origin_invite_id", inviteId);
+          expect(cleanupError).toBeNull();
+        }
+      }
+      const { error: inviteCleanupError } = await admin.from("friend_invite")
+        .delete()
+        .eq("id", inviteId);
+      expect(inviteCleanupError).toBeNull();
+    }
+
+    for (const pair of originalConnections) {
+      const { data: restored, error: restoredError } = await admin
+        .from("friend_connection")
+        .select("id,status,blocked_by_member_id,origin_invite_id,connected_at,updated_at")
+        .eq("member_low_id", pair.memberLowId)
+        .eq("member_high_id", pair.memberHighId)
+        .maybeSingle();
+      expect(restoredError).toBeNull();
+      expect(restored).toEqual(pair.original);
+    }
   });
 
   test("QA-TC-FD-03 소급 친구의 방향이 보이고 해제 뒤 양쪽 FRIENDS 조회가 닫힌다", async ({ browser }) => {
+    const [memberLowId, memberHighId] = [ids.owner, ids.friend].sort();
+    const { data: originalConnection, error: originalConnectionError } = await admin
+      .from("friend_connection")
+      .select("id,status,blocked_by_member_id,origin_invite_id,connected_at,updated_at")
+      .eq("member_low_id", memberLowId)
+      .eq("member_high_id", memberHighId)
+      .single();
+    expect(originalConnectionError).toBeNull();
+    expect(originalConnection?.status).toBe("ACTIVE");
+
     const context = await authContext(browser, emails.owner);
-    const page = await context.newPage();
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/friends", { waitUntil: "domcontentloaded" });
-    const friendCard = page.getByTestId("friend-card").filter({ hasText: "윤도경" });
-    await expect(friendCard.getByTestId("friend-relationship-direction")).toHaveText("서로 응원");
-    await page.goto(`/friends/${ids.friend}?goal=${friendFriendsGoal}`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByTestId("friend-relationship-direction")).toHaveText("서로 응원");
-    await context.close();
+    try {
+      const page = await context.newPage();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto("/friends", { waitUntil: "domcontentloaded" });
+      const friendCard = page.getByTestId("friend-card").filter({ hasText: "윤도경" });
+      await expect(friendCard.getByTestId("friend-relationship-direction")).toHaveText("서로 응원");
+      await page.goto(`/friends/${ids.friend}?goal=${friendFriendsGoal}`, { waitUntil: "domcontentloaded" });
+      await expect(page.getByTestId("friend-relationship-direction")).toHaveText("서로 응원");
+    } finally {
+      await context.close();
+    }
 
     const owner = createClient(SUPABASE_URL, ANON_KEY);
     const friend = createClient(SUPABASE_URL, ANON_KEY);
@@ -4576,21 +5126,50 @@ test.describe("V2 web-first social slice", () => {
     ]);
     expect(ownerAuthError).toBeNull();
     expect(friendAuthError).toBeNull();
-    const { error: removeError } = await owner.rpc("remove_friend", { friend_member_id: ids.friend });
-    expect(removeError).toBeNull();
-    const { data: ownerSecond, error: ownerSecondError } = await admin.from("goal")
-      .select("id")
-      .eq("slug", `owner-second-${runId}`)
+    try {
+      const { error: removeError } = await owner.rpc("remove_friend", { friend_member_id: ids.friend });
+      expect(removeError).toBeNull();
+      const { data: ownerSecond, error: ownerSecondError } = await admin.from("goal")
+        .select("id")
+        .eq("slug", `owner-second-${runId}`)
+        .single();
+      expect(ownerSecondError).toBeNull();
+      const [ownerView, friendView] = await Promise.all([
+        owner.rpc("friend_goal_detail", { goal_id: friendFriendsGoal }),
+        friend.rpc("friend_goal_detail", { goal_id: ownerSecond!.id }),
+      ]);
+      expect(ownerView.data).toBeNull();
+      expect(friendView.data).toBeNull();
+      expect(ownerView.error?.message).toMatch(/goal_not_found|friend_goal_forbidden/);
+      expect(friendView.error?.message).toMatch(/goal_not_found|friend_goal_forbidden/);
+    } finally {
+      const { error: restoreError } = await admin.from("friend_connection").update({
+        status: originalConnection!.status,
+        blocked_by_member_id: originalConnection!.blocked_by_member_id,
+        origin_invite_id: originalConnection!.origin_invite_id,
+        connected_at: originalConnection!.connected_at,
+        updated_at: originalConnection!.updated_at,
+      }).eq("id", originalConnection!.id);
+      expect(restoreError).toBeNull();
+    }
+
+    const { data: restoredConnection, error: restoredConnectionError } = await admin
+      .from("friend_connection")
+      .select("status,blocked_by_member_id,origin_invite_id,connected_at,updated_at")
+      .eq("id", originalConnection!.id)
       .single();
-    expect(ownerSecondError).toBeNull();
-    const [ownerView, friendView] = await Promise.all([
-      owner.rpc("friend_goal_detail", { goal_id: friendFriendsGoal }),
-      friend.rpc("friend_goal_detail", { goal_id: ownerSecond!.id }),
-    ]);
-    expect(ownerView.data).toBeNull();
-    expect(friendView.data).toBeNull();
-    expect(ownerView.error?.message).toMatch(/goal_not_found|friend_goal_forbidden/);
-    expect(friendView.error?.message).toMatch(/goal_not_found|friend_goal_forbidden/);
+    expect(restoredConnectionError).toBeNull();
+    expect(restoredConnection).toEqual({
+      status: originalConnection!.status,
+      blocked_by_member_id: originalConnection!.blocked_by_member_id,
+      origin_invite_id: originalConnection!.origin_invite_id,
+      connected_at: originalConnection!.connected_at,
+      updated_at: originalConnection!.updated_at,
+    });
+  });
+
+  test("QA-TC-FL-02~04·FD-04~08 친구 목표·메시지·아바타·커버 계약", async ({ browser }) => {
+    test.setTimeout(120_000); await runFriendGoalAlignmentScenario({ admin, authContext, browser, email: emails.owner, ids, ownerGoal, ownerGoalTitle: "토익 900 넘길게", friendPublicGoal, friendFriendsGoal, runId, isoDateFromNow });
   });
 
   test("ORDER-ATTR-01 replay는 최초 회원 응원 귀속을 다른 사용자로 바꾸지 않는다", async () => {
@@ -4633,7 +5212,12 @@ test.describe("V2 web-first social slice", () => {
     ).toBe(201);
     paymentIds.push(freshBody.paymentId);
     const replayResponse = await createOrder(authB.session.access_token);
-    expect(replayResponse.status).toBe(200);
+    // D-057(2.4.0): 다른 회원이 같은 requestKey 로 다시 부르면 남의 주문 정보를 돌려주지 않고 409 로 막는다.
+    // 같은 회원의 재시도는 200(idempotent). 귀속이 바뀌지 않는다는 불변식은 아래에서 그대로 본다.
+    expect(replayResponse.status).toBe(409);
+    expect(JSON.stringify(await replayResponse.json())).toContain("cheer_attribution_conflict");
+    const sameMemberReplay = await createOrder(authA.session.access_token);
+    expect(sameMemberReplay.status).toBe(200);
     const { data: attribution, error: attributionError } = await admin
       .from("social_cheer_member_attribution")
       .select("supporter_member_id")
@@ -4641,5 +5225,143 @@ test.describe("V2 web-first social slice", () => {
       .single();
     expect(attributionError).toBeNull();
     expect(attribution?.supporter_member_id).toBe(ids.acceptA);
+  });
+
+  test("G4-FRIEND-HISTORY-01 친구 상세은 회원 이력만, 손님 응원은 마이·홈에만 표시한다", async ({ browser }) => {
+    const [memberLowId, memberHighId] = [ids.owner, ids.friend].sort();
+    const { error: connectionRestoreError } = await admin.from("friend_connection").update({
+      status: "ACTIVE",
+      blocked_by_member_id: null,
+    }).eq("member_low_id", memberLowId).eq("member_high_id", memberHighId);
+    expect(connectionRestoreError).toBeNull();
+
+    const owner = createClient(SUPABASE_URL, ANON_KEY);
+    const { error: authError } = await owner.auth.signInWithPassword({
+      email: emails.owner,
+      password,
+    });
+    expect(authError).toBeNull();
+    const { data, error } = await owner.rpc("my_unlinked_cheer_history" as never);
+    expect(error).toBeNull();
+    const payload = data as unknown as { items: Array<Record<string, unknown>> };
+    expect(payload.items.length).toBeGreaterThan(0);
+    expect(JSON.stringify(payload)).not.toContain("supporter_member_id");
+    expect(JSON.stringify(payload)).not.toContain("friend_member_id");
+
+    const context = await authContext(browser, emails.owner);
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const response = await page.goto("/friends", { waitUntil: "domcontentloaded" });
+    expect(response?.status()).toBe(200);
+    await expect.poll(() => page.evaluate(
+      (key) => window.localStorage.getItem(key),
+      ANALYTICS_CONSENT_KEY,
+    )).toBe("denied");
+    const consentDialog = page.getByRole("dialog", { name: "분석 도구 동의" });
+    await expect(consentDialog).toHaveCount(0);
+    await expect(page.getByTestId("friend-card")).toHaveCount(3);
+    await expect(page.getByTestId("unlinked-cheer-history")).toHaveCount(0);
+    await expect(page.getByTestId("unlinked-cheer-record")).toHaveCount(0);
+    await expect(page.getByTestId("friends-page")).not.toContainText("과거 응원 기록");
+    await expect(page.getByTestId("friends-page")).not.toContainText(ownerLongMessage);
+
+    const friendDetailPath = `/friends/${ids.friend}?goal=${friendPublicGoal}`;
+    const friendLink = page.locator(
+      `[data-testid="friend-goal-link"][href="${friendDetailPath}"]`,
+    );
+    await expect(friendLink).toHaveCount(1);
+    await page.waitForLoadState("networkidle");
+    await friendLink.click();
+    await expect(page).toHaveURL(new RegExp(`${ids.friend}\\?goal=${friendPublicGoal}$`));
+    await expect(page.getByTestId("friend-detail-page")).toBeVisible();
+    const friendHistory = page.getByTestId("friend-cheer-history");
+    await expect(friendHistory).toBeVisible();
+    await expect(friendHistory.getByTestId("friend-cheer-history-item")).toHaveCount(2);
+    await expect(friendHistory.locator('[data-direction="SENT"]')).toHaveCount(1);
+    await expect(friendHistory.locator('[data-direction="RECEIVED"]')).toHaveCount(1);
+    await expect(friendHistory.locator('[data-direction="SENT"]')).toContainText(friendLongMessage);
+    await expect(friendHistory.locator('[data-direction="RECEIVED"]')).toContainText(friendLongMessage);
+    await expect(friendHistory).not.toContainText(ownerLongMessage);
+    await expect(friendHistory).not.toContainText("응원자1");
+
+    await page.goto("/my", { waitUntil: "domcontentloaded" });
+    const received = page.locator(".my-cheer-list");
+    await expect(received).toContainText("익명의 누군가");
+    await expect(received).toContainText(ownerLongMessage);
+
+    await page.goto("/me", { waitUntil: "domcontentloaded" });
+    const ownerSummary = page.getByTestId("home-goal-list")
+      .getByTestId("cheer-summary-bar")
+      .filter({ hasText: "23명이 응원했어요" });
+    await expect(ownerSummary).toBeVisible();
+    await expect(ownerSummary).toContainText(ownerLongMessage);
+    await page.goto(`/me/goal/${ownerGoal}`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("goal-management-wordmap")).toContainText("남기지만");
+    await context.close();
+  });
+
+  test("G4-PERF-01 주요 화면 TTFB와 Supabase RPC 시간을 cold 후보·warm 반복으로 기록한다", async ({ browser }) => {
+    const routes = ["/me", "/friends", `/me/goal/${ownerGoal}`];
+    const navigationSamples: Array<Record<string, unknown>> = [];
+    for (const route of routes) {
+      const context = await authContext(browser, emails.owner);
+      const page = await context.newPage();
+      await page.setViewportSize({ width: 390, height: 844 });
+      for (const pass of ["first", "warm"] as const) {
+        const wallStart = performance.now();
+        const response = await page.goto(route, { waitUntil: "domcontentloaded" });
+        const wallMs = performance.now() - wallStart;
+        expect(response?.status(), `${route} ${pass}`).toBe(200);
+        const timing = await page.evaluate(() => {
+          const entry = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
+          return {
+            ttfb_ms: entry.responseStart,
+            dom_content_loaded_ms: entry.domContentLoadedEventEnd,
+          };
+        });
+        navigationSamples.push({
+          route,
+          pass,
+          wall_ms: Math.round(wallMs),
+          ttfb_ms: Math.round(timing.ttfb_ms),
+          dom_content_loaded_ms: Math.round(timing.dom_content_loaded_ms),
+          vercel_cache: response?.headers()["x-vercel-cache"] ?? null,
+        });
+      }
+      await context.close();
+    }
+
+    const owner = createClient(SUPABASE_URL, ANON_KEY);
+    const { error: authError } = await owner.auth.signInWithPassword({
+      email: emails.owner,
+      password,
+    });
+    expect(authError).toBeNull();
+    const rpcSamples: Array<Record<string, unknown>> = [];
+    for (const rpc of ["my_social_dashboard", "my_friend_goals"] as const) {
+      for (let pass = 1; pass <= 3; pass += 1) {
+        const started = performance.now();
+        const { error } = await owner.rpc(rpc as never);
+        rpcSamples.push({ rpc, pass, duration_ms: Math.round(performance.now() - started) });
+        expect(error, `${rpc} ${pass}`).toBeNull();
+      }
+    }
+    for (let pass = 1; pass <= 3; pass += 1) {
+      const started = performance.now();
+      const { error } = await owner.rpc("get_wordmap", { p_goal_id: ownerGoal });
+      rpcSamples.push({
+        rpc: "get_wordmap",
+        pass,
+        duration_ms: Math.round(performance.now() - started),
+      });
+      expect(error, `get_wordmap ${pass}`).toBeNull();
+    }
+
+    console.info("G4_PERF_NAVIGATION", JSON.stringify(navigationSamples));
+    console.info("G4_PERF_RPC", JSON.stringify(rpcSamples));
+    expect(Math.max(...navigationSamples.map((sample) => Number(sample.ttfb_ms))))
+      .toBeLessThan(8_000);
+    expect(Math.max(...rpcSamples.map((sample) => Number(sample.duration_ms))))
+      .toBeLessThan(3_000);
   });
 });

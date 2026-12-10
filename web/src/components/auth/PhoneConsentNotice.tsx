@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { KakaoLoginLink } from "@/components/auth/KakaoLoginLink";
 import { PRODUCT_COPY } from "@/lib/copy/generated/components-auth-phoneconsentnotice";
 
 const PHONE_CONSENT_PENDING_KEY = "haenael_phone_consent_pending";
@@ -41,7 +41,7 @@ export function PhoneConsentNotice({ hasPhone, redirectPath, context }: Props) {
         role="status"
       >
         <p className="text-[13.5px] font-extrabold text-amber-ink">{PRODUCT_COPY.TEXT_001}</p>
-        <p className="mt-1 text-[11.5px] leading-relaxed text-[#8A6218]">
+        <p className="mt-1 text-[length:var(--text-meta-micro)]! leading-relaxed text-amber-ink">
           {context === "cashout"
             ? PRODUCT_COPY.TEXT_002
             : PRODUCT_COPY.TEXT_003}
@@ -68,13 +68,12 @@ export function PhoneConsentNotice({ hasPhone, redirectPath, context }: Props) {
       <p className="text-[13.5px] font-extrabold text-[var(--accent-foreground)]">
         {title}
       </p>
-      <p className="mt-1 text-[11.5px] leading-relaxed text-[#3D7A5A]">
+      <p className="mt-1 text-balance text-[length:var(--text-meta-micro)]! leading-relaxed text-accent-foreground">
         {description}
       </p>
-      <Link
-        href={`/auth/kakao/start?redirect=${encodeURIComponent(redirectPath)}`}
-        prefetch={false}
-        onClick={() => {
+      <KakaoLoginLink
+        redirectPath={redirectPath}
+        onBeforeNavigate={() => {
           window.sessionStorage.setItem(
             PHONE_CONSENT_PENDING_KEY,
             redirectPath,
@@ -82,7 +81,7 @@ export function PhoneConsentNotice({ hasPhone, redirectPath, context }: Props) {
         }}
         className="mt-3 block rounded-[12px] bg-[#FEE500] px-4 py-3 text-center text-[13px] font-extrabold text-[#191600]"
         data-testid="phone-consent-cta"
-      >{PRODUCT_COPY.TEXT_004}</Link>
+      >{PRODUCT_COPY.TEXT_004}</KakaoLoginLink>
     </section>
   );
 }

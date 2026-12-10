@@ -26,6 +26,8 @@ it("CL-04 친구 상세의 최근 응원은 ClampText의 2줄 정책과 read-onl
       nickname="서연"
       relationshipDirection="MUTUAL"
       recentMessage="긴 응원 메시지는 두 줄에서 접히고 꺾쇠 하나로 다시 펼칠 수 있어요."
+      recentMessageGoalId={1}
+      recentMessageDirection="SENT"
       detail={primary}
       friendGoals={[primary, {
         ...primary,
@@ -47,6 +49,8 @@ it("CL-04 친구 상세의 최근 응원은 ClampText의 2줄 정책과 read-onl
   ).toBeInTheDocument();
   expect(screen.queryByText("응원자에게만 보이는 근황")).not.toBeInTheDocument();
   expect(screen.queryByText("함께한 자취 타임라인")).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "이 목표 응원하기" }))
+    .toHaveAttribute("href", "/g/run#cheer");
   expect(screen.getByText("꾸준함")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "전체 보기 ›" }))
     .toHaveAttribute("href", "/friends/friend-a/wordmap?goal=1");
@@ -54,12 +58,99 @@ it("CL-04 친구 상세의 최근 응원은 ClampText의 2줄 정책과 read-onl
     .toHaveAttribute("href", "/friends/friend-a?goal=2");
   const wordmap = screen.getByTestId("wordmap");
   const recentCheer = screen.getByLabelText("최근 응원 메시지");
+  expect(recentCheer).toHaveTextContent("내가 보냄");
   const reinvite = screen.getByRole("link", { name: /다른 친구도 초대할까요/ });
   expect(wordmap.compareDocumentPosition(recentCheer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(recentCheer.compareDocumentPosition(reinvite) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(wordmap.compareDocumentPosition(reinvite) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(reinvite)
     .toHaveAttribute("href", "/invite");
+});
+
+it("QA-TC-FD-09 친구가 내 목표에 보낸 최근 응원은 다른 친구 목표 상세에서도 보인다", () => {
+  render(
+    <FriendGoalDetail
+      friendId="friend-a"
+      nickname="서연"
+      relationshipDirection="CHEERED_ME"
+      recentMessage="900점까지 같이 가자"
+      recentMessageGoalId={99}
+      recentMessageGoalTitle="토익 900 넘길게"
+      recentMessageDirection="RECEIVED"
+      detail={primary}
+      friendGoals={[primary]}
+    />,
+  );
+
+  const recent = screen.getByLabelText("최근 응원 메시지");
+  expect(recent).toHaveTextContent("친구가 보냄 · 내 목표 ‘토익 900 넘길게’");
+  expect(recent).toHaveTextContent("900점까지 같이 가자");
+});
+
+it("QA-TC-FD-10 내가 응원한 목표가 마감돼도 다른 친구 목표 상세에서 보인다", () => {
+  render(
+    <FriendGoalDetail
+      friendId="friend-a"
+      nickname="서연"
+      relationshipDirection="I_CHEERED"
+      recentMessage="마지막까지 함께 가자"
+      recentMessageGoalId={99}
+      recentMessageGoalTitle="매일 스무 쪽 읽을게"
+      recentMessageDirection="SENT"
+      detail={primary}
+      friendGoals={[primary]}
+    />,
+  );
+
+  const recent = screen.getByLabelText("최근 응원 메시지");
+  expect(recent).toHaveTextContent("내가 보냄 · ‘매일 스무 쪽 읽을게’");
+  expect(recent).toHaveTextContent("마지막까지 함께 가자");
+});
+
+it("G4-FRIEND-HISTORY 친구 상세는 회원끼리 주고받은 문구·날짜·방향을 표시한다", () => {
+  render(
+    <FriendGoalDetail
+      friendId="friend-a"
+      nickname="서연"
+      relationshipDirection="MUTUAL"
+      detail={primary}
+      friendGoals={[primary]}
+      cheerHistory={[
+        {
+          cheer_id: 11,
+          goal_id: 1,
+          goal_title: "이번 달에는 세 번씩 달릴게",
+          message: "끝까지 같이 해내자",
+          created_at: "2026-11-08T12:00:00Z",
+          direction: "RECEIVED",
+        },
+        {
+          cheer_id: 10,
+          goal_id: 2,
+          goal_title: "매일 스무 쪽 읽을게",
+          message: "오늘도 한 걸음 가자",
+          created_at: "2026-11-07T12:00:00Z",
+          direction: "SENT",
+          is_anonymous: true,
+        },
+      ]}
+    />,
+  );
+
+  const history = screen.getByTestId("friend-cheer-history");
+  expect(history).toHaveTextContent("주고받은 응원");
+  expect(screen.getAllByTestId("friend-cheer-history-item")).toHaveLength(2);
+  expect(history).toHaveTextContent("서연에게 받은 응원");
+  expect(history).toHaveTextContent("끝까지 같이 해내자");
+  expect(history).toHaveTextContent("2026년 11월 8일");
+  expect(history).toHaveTextContent("서연에게 보낸 응원");
+  expect(history).toHaveTextContent("오늘도 한 걸음 가자");
+  expect(history).toHaveTextContent("익명으로 보냄");
+  expect(history).toHaveTextContent("이번 달에는 세 번씩 달릴게");
+  expect(history).toHaveTextContent("매일 스무 쪽 읽을게");
+  expect(history).toHaveTextContent("2026년 11월 7일");
+  expect(history.querySelectorAll('[data-direction="RECEIVED"]')).toHaveLength(1);
+  expect(history.querySelectorAll('[data-direction="SENT"]')).toHaveLength(1);
 });
 
 describe("친구 상세 응원자 익명 집계", () => {

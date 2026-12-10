@@ -13,6 +13,8 @@ import {
   CASHOUT_STATUS_LABELS,
   type CashoutRecord,
   cashoutBankName,
+  formatCashoutDate,
+  formatCashoutDateTime,
   formatCashoutKrw,
   maskAccountNumber,
 } from "@/lib/cashout";
@@ -45,6 +47,8 @@ type Success = {
   bankCode: string;
   accountHolder: string;
 };
+
+const TAP_FEEDBACK_CLASS = "transition-opacity active:opacity-80";
 
 function createRequestKey() {
   return `cashout_${crypto.randomUUID().replaceAll("-", "")}`;
@@ -220,8 +224,8 @@ export function CashoutRequestForm({
           data-testid="cashout-pending-block"
         >
           <p className="text-sm font-extrabold text-amber-ink">{PRODUCT_COPY.TEXT_001}</p>
-          <p className="mt-1 text-xs leading-relaxed text-amber-ink">
-            {new Date(currentCashout.requested_at).toLocaleDateString("ko-KR")}{PRODUCT_COPY.TEXT_002}{" "}
+          <p className="mt-1 text-[length:var(--text-meta-micro)]! leading-relaxed text-amber-ink">
+            {formatCashoutDate(currentCashout.requested_at)}{PRODUCT_COPY.TEXT_002}{" "}
             <strong>{formatCashoutKrw(currentCashout.net_krw)}</strong>{PRODUCT_COPY.TEXT_003}</p>
           <Link
             href="/cashout/status"
@@ -238,7 +242,7 @@ export function CashoutRequestForm({
           <div>
             <label
               htmlFor="cashout-clover-amount"
-              className="mb-1.5 block text-[12.5px] font-bold text-foreground"
+              className={`mb-1.5 flex min-h-11 items-center text-[length:var(--text-meta-micro)]! font-bold text-foreground ${TAP_FEEDBACK_CLASS}`}
             >{PRODUCT_COPY.TEXT_005}</label>
             <div className="flex items-center gap-2">
               <input
@@ -259,12 +263,12 @@ export function CashoutRequestForm({
                   event.currentTarget.setCustomValidity(browserMessage);
                   setCloverAmount(nextAmount);
                 }}
-                className="min-w-0 flex-1 rounded-sm border border-border px-3 py-3 text-sm outline-none focus:border-primary"
+                className={`min-w-0 flex-1 rounded-sm border border-border px-3 py-3 text-sm outline-none focus:border-primary ${TAP_FEEDBACK_CLASS}`}
                 required
               />
               <span className="text-sm font-bold text-accent-foreground">{PRODUCT_COPY.TEXT_007}</span>
             </div>
-            <p className="mt-1 text-[11px] text-muted-foreground">
+            <p className="mt-1 text-[length:var(--text-meta-micro)]! text-muted-foreground">
               {`환전 기준: 모인 클로버 ${minCashoutClover}개 이상 · 지금 지급 가능 ${payableAmount}개`}
             </p>
           </div>
@@ -272,13 +276,13 @@ export function CashoutRequestForm({
           <div>
             <label
               htmlFor="cashout-bank"
-              className="mb-1.5 block text-[12.5px] font-bold text-foreground"
+              className={`mb-1.5 flex min-h-11 items-center text-[length:var(--text-meta-micro)]! font-bold text-foreground ${TAP_FEEDBACK_CLASS}`}
             >{PRODUCT_COPY.TEXT_008}</label>
             <select
               id="cashout-bank"
               value={bankCode}
               onChange={(event) => setBankCode(event.target.value)}
-              className="w-full rounded-sm border border-border bg-card px-3 py-3 text-sm outline-none focus:border-primary"
+              className={`w-full rounded-sm border border-border bg-card px-3 py-3 text-sm outline-none focus:border-primary ${TAP_FEEDBACK_CLASS}`}
               required
             >
               <option value="">{PRODUCT_COPY.TEXT_009}</option>
@@ -293,7 +297,7 @@ export function CashoutRequestForm({
           <div>
             <label
               htmlFor="cashout-account"
-              className="mb-1.5 block text-[12.5px] font-bold text-foreground"
+              className={`mb-1.5 flex min-h-11 items-center text-[length:var(--text-meta-micro)]! font-bold text-foreground ${TAP_FEEDBACK_CLASS}`}
             >{PRODUCT_COPY.TEXT_010}</label>
             <input
               id="cashout-account"
@@ -302,7 +306,7 @@ export function CashoutRequestForm({
               autoComplete="off"
               value={accountNo}
               onChange={(event) => setAccountNo(event.target.value)}
-              className="w-full rounded-sm border border-border px-3 py-3 text-sm outline-none focus:border-primary"
+              className={`w-full rounded-sm border border-border px-3 py-3 text-sm outline-none focus:border-primary ${TAP_FEEDBACK_CLASS}`}
               placeholder={PRODUCT_COPY.TEXT_011}
               required
             />
@@ -311,7 +315,7 @@ export function CashoutRequestForm({
           <div>
             <label
               htmlFor="cashout-holder"
-              className="mb-1.5 block text-[12.5px] font-bold text-foreground"
+              className={`mb-1.5 flex min-h-11 items-center text-[length:var(--text-meta-micro)]! font-bold text-foreground ${TAP_FEEDBACK_CLASS}`}
             >{PRODUCT_COPY.TEXT_012}</label>
             <input
               id="cashout-holder"
@@ -320,7 +324,7 @@ export function CashoutRequestForm({
               maxLength={40}
               value={accountHolder}
               onChange={(event) => setAccountHolder(event.target.value)}
-              className="w-full rounded-sm border border-border px-3 py-3 text-sm outline-none focus:border-primary"
+              className={`w-full rounded-sm border border-border px-3 py-3 text-sm outline-none focus:border-primary ${TAP_FEEDBACK_CLASS}`}
               required
             />
             <p className="mt-1 text-[length:var(--text-meta-micro)]! leading-relaxed text-[var(--muted-color)]">{PRODUCT_COPY.TEXT_013}</p>
@@ -329,7 +333,7 @@ export function CashoutRequestForm({
           <div>
             <label
               htmlFor="cashout-phone"
-              className="mb-1.5 block text-[12.5px] font-bold text-foreground"
+              className={`mb-1.5 flex min-h-11 items-center text-[length:var(--text-meta-micro)]! font-bold text-foreground ${TAP_FEEDBACK_CLASS}`}
             >{PRODUCT_COPY.TEXT_014}</label>
             <input
               id="cashout-phone"
@@ -340,7 +344,7 @@ export function CashoutRequestForm({
               value={phone}
               onChange={(event) => setPhone(event.target.value)}
               aria-required="true"
-              className="w-full rounded-sm border border-border px-3 py-3 text-sm outline-none focus:border-primary"
+              className={`w-full rounded-sm border border-border px-3 py-3 text-sm outline-none focus:border-primary ${TAP_FEEDBACK_CLASS}`}
               placeholder="010-1234-5678"
               data-testid="cashout-phone"
             />
@@ -351,32 +355,32 @@ export function CashoutRequestForm({
             className="rounded-sm bg-accent p-3"
             data-testid="cashout-live-preview"
           >
-            <p className="text-xs leading-6 text-accent-foreground">
+            <p className="text-[length:var(--text-meta-micro)]! leading-6 text-accent-foreground">
               {formatCashoutKrw(grossKrw)}{PRODUCT_COPY.TEXT_016}{" "}
               {formatCashoutKrw(feeTotalKrw)}{PRODUCT_COPY.TEXT_017}{" "}
               {formatCashoutKrw(withholdingKrw)} →{" "}
               <strong>{formatCashoutKrw(netKrw)}{PRODUCT_COPY.TEXT_018}</strong>
             </p>
           </div>
-          <div className="flex gap-2 rounded-sm bg-muted p-3 text-[11px] leading-relaxed text-muted-foreground">
+          <div className="flex gap-2 rounded-sm bg-muted p-3 text-[length:var(--text-meta-micro)]! leading-relaxed text-muted-foreground">
             <ShieldCheck
               size={17}
               className="shrink-0 text-primary"
               aria-hidden="true"
             />
             <p>{PRODUCT_COPY.TEXT_019}{" "}
-              <PrivacyPolicyLink className="font-semibold underline" />
+              <PrivacyPolicyLink className={`inline-flex min-h-11 items-center font-semibold underline ${TAP_FEEDBACK_CLASS}`} />
             </p>
           </div>
 
           {errorMessage && (
-            <p role="alert" className="text-xs font-semibold text-danger-ink">
+            <p role="alert" className="text-[length:var(--text-meta-micro)]! font-semibold text-danger-ink">
               {errorMessage}
             </p>
           )}
           <button
             type="submit"
-            className="flex w-full items-center justify-center rounded-md bg-primary py-4 text-[15px] font-extrabold text-primary-foreground"
+            className={`flex w-full items-center justify-center rounded-md bg-primary py-4 text-[15px] font-extrabold text-primary-foreground ${TAP_FEEDBACK_CLASS}`}
             data-testid="cashout-confirm-button"
           >{PRODUCT_COPY.TEXT_021}</button>
         </form>
@@ -395,7 +399,7 @@ export function CashoutRequestForm({
               data-testid="cashout-submitting-state"
             >
               <div className="rounded-md border border-border bg-card p-3">
-                <dl className="divide-y divide-border text-[12.5px]">
+                <dl className="divide-y divide-border text-[length:var(--text-meta-micro)]!">
                   <div className="flex justify-between gap-4 py-2">
                     <dt className="text-muted-foreground">{PRODUCT_COPY.TEXT_022}</dt>
                     <dd className="text-right font-bold">
@@ -418,7 +422,7 @@ export function CashoutRequestForm({
               <div className="rounded-md border border-border bg-card p-4">
                 <p className="text-[length:var(--text-label-small)]! font-bold text-accent-foreground">{PRODUCT_COPY.TEXT_025}</p>
                 <p className="mt-2 text-[19px] font-black text-foreground">{PRODUCT_COPY.TEXT_026}</p>
-                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{PRODUCT_COPY.TEXT_027}</p>
+                <p className="mt-2 text-[length:var(--text-meta-micro)]! leading-relaxed text-muted-foreground">{PRODUCT_COPY.TEXT_027}</p>
                 <div
                   className="mt-5 flex min-h-14 items-center justify-center gap-2 rounded-md bg-primary text-[15px] font-extrabold text-primary-foreground"
                   aria-disabled="true"
@@ -434,7 +438,7 @@ export function CashoutRequestForm({
           ) : (
             <>
               <div className="rounded-md border border-border bg-card p-3">
-                <dl className="divide-y divide-border text-[12.5px]">
+                <dl className="divide-y divide-border text-[length:var(--text-meta-micro)]!">
                   <div className="flex justify-between gap-4 py-2">
                     <dt className="text-muted-foreground">{PRODUCT_COPY.TEXT_030}</dt>
                     <dd className="text-right font-bold">
@@ -464,7 +468,7 @@ export function CashoutRequestForm({
               {errorMessage && (
                 <p
                   role="alert"
-                  className="text-xs font-semibold text-danger-ink"
+                  className="text-[length:var(--text-meta-micro)]! font-semibold text-danger-ink"
                 >
                   {errorMessage}
                 </p>
@@ -492,7 +496,7 @@ export function CashoutRequestForm({
           <div className="rounded-md border border-primary/30 bg-accent p-6 text-center">
             <p className="text-[30px]">🍀</p>
             <h2 className="mt-2 text-[17px] font-black text-accent-foreground">{PRODUCT_COPY.TEXT_043}</h2>
-            <p className="mt-2 text-xs leading-relaxed text-accent-foreground">
+            <p className="mt-2 text-[length:var(--text-meta-micro)]! leading-relaxed text-accent-foreground">
               {cashoutBankName(success.bankCode)} {success.accountMasked} (
               {success.accountHolder})<br />
               <strong className="text-[15px]">
@@ -540,7 +544,7 @@ export function CashoutRequestForm({
             >{PRODUCT_COPY.TEXT_052}</h2>
             <Link
               href="/cashout/history"
-              className="text-[length:var(--text-label-small)]! font-bold text-primary"
+              className="inline-flex min-h-11 items-center text-[length:var(--text-label-small)]! font-bold text-primary"
             >{PRODUCT_COPY.TEXT_053}</Link>
           </div>
           <div className="space-y-2">
@@ -556,7 +560,7 @@ export function CashoutRequestForm({
                 data-testid={`cashout-history-${item.id}`}
               >
                 <div className="flex items-center justify-between gap-3">
-                  <p className="text-[12.5px] font-bold text-foreground">
+                  <p className="text-[length:var(--text-meta-micro)]! font-bold text-foreground">
                     {formatCashoutKrw(item.net_krw)}
                   </p>
                   <span className="rounded-full bg-accent px-2 py-1 text-[length:var(--text-meta-micro)]! font-bold text-accent-foreground">
@@ -564,7 +568,7 @@ export function CashoutRequestForm({
                   </span>
                 </div>
                 <p className="mt-1 text-[length:var(--text-meta-micro)]! text-[var(--muted-color)]">
-                  {new Date(item.requested_at).toLocaleString("ko-KR")}
+                  {formatCashoutDateTime(item.requested_at)}
                 </p>
               </Link>
             ))}

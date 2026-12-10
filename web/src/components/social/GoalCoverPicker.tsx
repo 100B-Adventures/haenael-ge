@@ -1,39 +1,29 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import { setGoalCoverPresetAction } from "@/app/(receiver)/social-actions";
 import { createClient } from "@/lib/supabase/client";
+import {
+  isValidGoalCoverFile,
+  uploadGoalCoverFile,
+  type GoalCoverUploadFailureStage,
+} from "@/lib/goal-cover/upload";
 import { GoalCover } from "./GoalCover";
+import { GoalCoverUploadEditor } from "./GoalCoverUploadEditor";
 import { automaticGoalCoverKey, GOAL_COVER_PRESETS, resolveGoalCoverPreset } from "./goal-cover-presets";
 import { PRODUCT_COPY } from "@/lib/copy/generated/components-social-goalcoverpicker";
 
-const MAX_BYTES = 5 * 1024 * 1024;
-type FailureStage = "format" | "preset" | "sign" | "put" | "finalize";
+type FailureStage = GoalCoverUploadFailureStage | "preset";
 
 const FAILURE_COPY: Record<FailureStage, string> = {
   format: "JPG, PNG, WEBP 형식의 5MB 이하 사진을 선택해 주세요.",
   preset: "기본 커버를 저장하지 못했어요. 잠시 후 다시 선택해 주세요.",
   sign: "업로드를 시작하지 못했어요. 잠시 후 다시 시도해 주세요.",
   put: "사진 전송이 끊겼어요. 네트워크를 확인하고 다시 시도해 주세요.",
-  finalize: "사진은 전송됐지만 검수 요청을 마치지 못했어요. 다시 시도해 주세요.",
+  finalize: "사진은 전송됐지만 적용하지 못했어요. 다시 시도해 주세요.",
 };
-
-function functionStatus(error: unknown) {
-  const context = (error as { context?: unknown } | null)?.context;
-  return context instanceof Response ? context.status : null;
-}
-
-async function sha256Hex(file: File) {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    await file.arrayBuffer(),
-  );
-  return Array.from(new Uint8Array(digest)).map((value) =>
-    value.toString(16).padStart(2, "0")
-  ).join("");
-}
 
 export function GoalCoverPicker(
   { goalId, title, initialPreset, imageUrl }: {
@@ -44,19 +34,17 @@ export function GoalCoverPicker(
   },
 ) {
   const router = useRouter();
-  const inputRef = useRef<HTMLInputElement>(null);
   const [preset, setPreset] = useState(resolveGoalCoverPreset(initialPreset, title).key);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [state, setState] = useState<
     "idle" | "saving" | "uploading" | "review" | "error"
   >("idle");
   const [failureStage, setFailureStage] = useState<FailureStage | null>(null);
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const automaticPreset = automaticGoalCoverKey(title);
+  const [uploadedImageUrl, setUploadedImageUrl] = useState<string | null>(null);
   useEffect(() => () => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-  }, [previewUrl]);
+    if (uploadedImageUrl?.startsWith("blob:")) URL.revokeObjectURL(uploadedImageUrl);
+  }, [uploadedImageUrl]);
+  const automaticPreset = automaticGoalCoverKey(title);
   function fail(stage: FailureStage, code: string, status: number | null = null) {
     console.error(JSON.stringify({ event: "goal_cover_failed", stage, code, status }));
     setFailureStage(stage);
@@ -68,63 +56,24 @@ export function GoalCoverPicker(
     setState("saving");
     const result = await setGoalCoverPresetAction(goalId, next);
     if (!result.ok) return fail("preset", result.code);
-    setPendingFile(null);
-    setPreviewUrl(null);
     setPreset(next);
     setState("idle");
     router.refresh();
   }
-  function prepareUpload(file: File) {
-    if (!file.type.match(/^image\/(jpeg|png|webp)$/) || file.size < 1 || file.size > MAX_BYTES) {
-      fail("format", "invalid_file");
-      return;
-    }
-    setFailureStage(null);
-    setState("idle");
-    setPendingFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
-  }
   async function upload(file: File) {
-    if (
-      !file.type.match(/^image\/(jpeg|png|webp)$/) || file.size < 1 ||
-      file.size > MAX_BYTES
-    ) return fail("format", "invalid_file");
+    if (!isValidGoalCoverFile(file)) return fail("format", "invalid_file");
     setFailureStage(null);
     setState("uploading");
     try {
-      const contentSha256 = await sha256Hex(file);
       const supabase = createClient();
-      const { data: signData, error: signError } = await supabase.functions
-        .invoke("goal-cover-sign-upload", {
-          body: {
-            goal_id: goalId,
-            file_name: file.name,
-            mime_type: file.type,
-            byte_size: file.size,
-            content_sha256: contentSha256,
-          },
-        });
-      if (signError || !signData?.upload_url || !signData?.asset_id) {
-        return fail("sign", signError ? "edge_function_error" : "invalid_sign_response", functionStatus(signError));
+      const result = await uploadGoalCoverFile(supabase, goalId, file);
+      if (!result.ok) {
+        return fail(result.stage, result.code, result.status);
       }
-      const uploadResponse = await fetch(signData.upload_url, {
-        method: "PUT",
-        headers: { "Content-Type": file.type, "x-upsert": "false" },
-        body: file,
-      });
-      if (!uploadResponse.ok) return fail("put", "storage_put_failed", uploadResponse.status);
-      const { error: finalizeError } = await supabase.functions.invoke(
-        "goal-cover-finalize",
-        { body: { asset_id: signData.asset_id, content_sha256: contentSha256 } },
-      );
-      if (finalizeError) return fail("finalize", "edge_function_error", functionStatus(finalizeError));
-      setPendingFile(null);
-      setPreviewUrl(null);
+      setUploadedImageUrl(result.publicUrl ?? URL.createObjectURL(file));
       setState("review");
     } catch {
       fail("put", "network_error");
-    } finally {
-      if (inputRef.current) inputRef.current.value = "";
     }
   }
   return (
@@ -132,7 +81,7 @@ export function GoalCoverPicker(
       <div className="goal-cover-picker-preview">
         <GoalCover
           presetKey={preset}
-          imageUrl={imageUrl}
+          imageUrl={uploadedImageUrl ?? imageUrl}
           title={title}
           size="hero"
         />
@@ -148,32 +97,26 @@ export function GoalCoverPicker(
         </button>
       </div>
       {pickerOpen && (
-        <div id={`goal-cover-options-${goalId}`} data-testid="goal-cover-options">
+        <div
+          id={`goal-cover-options-${goalId}`}
+          className="goal-cover-options-panel"
+          data-testid="goal-cover-options"
+        >
+          <div className="goal-cover-options-inner">
+          <header className="social-detail-head goal-cover-options-head">
+            <button type="button" aria-label="배너 편집 닫기" onClick={() => setPickerOpen(false)}>‹</button>
+            <strong>내 사진으로 배너 만들기</strong>
+            <span aria-hidden="true" />
+          </header>
           <div className="cover-picker-heading">
-            <strong>{PRODUCT_COPY.TEXT_003}</strong><span>{PRODUCT_COPY.TEXT_004}</span>
+            <strong>어떤 사진을 쓸까요</strong><span>가로로 넓은 사진이 배너에 잘 맞아요.</span>
           </div>
-          <input
-            ref={inputRef}
-            type="file"
-            className="sr-only"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.currentTarget.value = "";
-              if (file) prepareUpload(file);
-            }}
+          <GoalCoverUploadEditor
+            busy={state === "uploading" || state === "saving"}
+            inputTestId="goal-cover-file-input"
+            onPrepared={upload}
           />
-          <button type="button" className="cover-picker-upload-entry" disabled={state === "uploading" || state === "saving"} onClick={() => inputRef.current?.click()}>
-            <span aria-hidden="true">↑</span>{pendingFile ? PRODUCT_COPY.TEXT_005 : PRODUCT_COPY.TEXT_006}
-          </button>
-          {pendingFile && previewUrl && (
-            <div className="cover-picker-upload-preview" data-testid="goal-cover-upload-preview">
-              <GoalCover presetKey={preset} imageUrl={previewUrl} title={PRODUCT_COPY.TEXT_007} size="hero" />
-              <button type="button" disabled={state === "uploading"} onClick={() => void upload(pendingFile)}>
-                {state === "uploading" ? PRODUCT_COPY.TEXT_008 : failureStage ? PRODUCT_COPY.TEXT_009 : PRODUCT_COPY.TEXT_010}
-              </button>
-            </div>
-          )}
+          <p className="cover-preset-label">기본 배너</p>
           <div
             className="cover-preset-grid"
             role="group"
@@ -205,6 +148,7 @@ export function GoalCoverPicker(
               {FAILURE_COPY[failureStage ?? "format"]}
             </p>
           )}
+          </div>
         </div>
       )}
     </section>

@@ -7,7 +7,6 @@ import {
 } from "@/components/receiver/ReceiverShell";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { asFriendGoals } from "@/lib/social/contracts";
-import { resolveFriendGoalCovers } from "@/lib/social/server";
 import { PRODUCT_COPY } from "@/lib/copy/generated/app-receiver-friends-page";
 
 export const dynamic = "force-dynamic";
@@ -16,9 +15,13 @@ export default async function FriendsPage() {
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/");
-  const { data, error } = await supabase.rpc("my_friend_goals");
-  if (error) throw new Error("친구 목록을 불러오지 못했습니다.");
-  const response = await resolveFriendGoalCovers(asFriendGoals(data), user.id);
+  const { data, error } = await supabase.rpc("my_friend_goals" as never);
+  if (error) {
+    throw new Error("친구 목록을 불러오지 못했습니다.");
+  }
+  // 친구 목록은 목표 커버를 렌더하지 않는다. 여기서 service-role로 관계·목표·
+  // asset을 다시 조회하고 signed URL까지 만드는 것은 불필요한 server waterfall이다.
+  const response = asFriendGoals(data);
   return (
     <ReceiverPageShell testId="friends-page" bottomSafe>
       <header className="friends-page-head">

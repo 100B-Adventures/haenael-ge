@@ -16,6 +16,10 @@ vi.mock("@/app/(receiver)/social-actions", () => ({
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({ functions: { invoke: mocks.invoke } }),
 }));
+vi.mock("@/lib/goal-cover/client-crop", () => ({
+  isValidGoalCoverInput: (file: File) => /^image\/(jpeg|png|webp)$/.test(file.type) && file.size <= 10 * 1024 * 1024,
+  cropGoalCoverFile: async (file: File) => file,
+}));
 
 function picker() {
   return render(<GoalCoverPicker goalId={1} title="달리기" initialPreset="c1" />);
@@ -34,7 +38,7 @@ function imageFile(type = "image/png", size = 8) {
 
 function selectAndApply(container: HTMLElement, file = imageFile()) {
   fireEvent.change(container.querySelector("input[type=file]")!, { target: { files: [file] } });
-  fireEvent.click(screen.getByRole("button", { name: "이 사진으로 배너 만들기" }));
+  fireEvent.click(screen.getByRole("button", { name: "배너로 쓰기" }));
 }
 
 beforeEach(() => {
@@ -55,8 +59,9 @@ describe("GoalCoverPicker 단계별 실패", () => {
     openPicker();
     expect(screen.getByTestId("goal-cover-options")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "선택 닫기" })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("배너 고르기")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "내 사진 올리기" })).toBeInTheDocument();
+    expect(screen.getByText("내 사진으로 배너 만들기")).toBeInTheDocument();
+    expect(screen.getByText("어떤 사진을 쓸까요")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "기기에서 사진 찾기" })).toBeInTheDocument();
     expect(screen.getByText("자동")).toBeInTheDocument();
   });
 
@@ -79,8 +84,20 @@ describe("GoalCoverPicker 단계별 실패", () => {
     const { container } = picker();
     openPicker();
     fireEvent.change(container.querySelector("input[type=file]")!, { target: { files: [imageFile("text/plain")] } });
-    expect(await screen.findByRole("alert")).toHaveTextContent("JPG, PNG, WEBP 형식의 5MB 이하");
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('"stage":"format"'));
+    expect(await screen.findByRole("alert")).toHaveTextContent("JPG, PNG, WEBP 형식의 10MB 이하");
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("GC-CROP-03 세로 사진 편집은 얼굴을 보존하도록 상단에서 시작한다", () => {
+    const { container } = picker();
+    openPicker();
+    fireEvent.change(container.querySelector("input[type=file]")!, {
+      target: { files: [imageFile()] },
+    });
+
+    expect(screen.getByTestId("goal-cover-position-input")).toHaveValue("0");
+    expect(screen.getByAltText("고른 사진을 배너 비율로 맞춘 미리보기"))
+      .toHaveStyle({ objectPosition: "center 0%" });
   });
 
   it("GC-02 서명 실패는 sign 문구·HTTP 상태·재시도를 남긴다", async () => {
@@ -89,7 +106,7 @@ describe("GoalCoverPicker 단계별 실패", () => {
     openPicker();
     selectAndApply(container);
     expect(await screen.findByRole("alert")).toHaveTextContent("업로드를 시작하지 못했어요");
-    expect(screen.getByRole("button", { name: "검수 요청 다시" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "배너로 쓰기" })).toBeEnabled();
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('"status":503'));
   });
 
@@ -104,7 +121,7 @@ describe("GoalCoverPicker 단계별 실패", () => {
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('"status":502'));
   });
 
-  it("GC-04 finalize 실패는 검수 요청 문구와 상태를 남긴다", async () => {
+  it("GC-04 finalize 실패는 적용 실패 문구와 상태를 남긴다", async () => {
     mocks.invoke
       .mockResolvedValueOnce({ data: { upload_url: "https://storage.test/upload", asset_id: "asset" }, error: null })
       .mockResolvedValueOnce({ data: null, error: { context: new Response("", { status: 409 }) } });
@@ -112,7 +129,7 @@ describe("GoalCoverPicker 단계별 실패", () => {
     const { container } = picker();
     openPicker();
     selectAndApply(container);
-    expect(await screen.findByRole("alert")).toHaveTextContent("검수 요청을 마치지 못했어요");
+    expect(await screen.findByRole("alert")).toHaveTextContent("적용하지 못했어요");
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('"stage":"finalize"'));
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('"status":409'));
   });
@@ -131,18 +148,20 @@ describe("GoalCoverPicker 단계별 실패", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("업로드를 시작하지 못했어요");
   });
 
-  it("GC-06 검수 요청 성공 뒤 같은 파일의 적용 버튼을 제거해 중복 요청을 막는다", async () => {
+  it("GC-06 자동 검사 성공 뒤 올린 사진을 즉시 표시한다", async () => {
     mocks.invoke
       .mockResolvedValueOnce({ data: { upload_url: "https://storage.test/upload", asset_id: "asset" }, error: null })
-      .mockResolvedValueOnce({ data: { ok: true }, error: null });
+      .mockResolvedValueOnce({ data: { status: "APPROVED", public_url: "https://cdn.test/cover.webp" }, error: null });
     vi.mocked(fetch).mockResolvedValueOnce(new Response("", { status: 200 }));
     const { container } = picker();
     openPicker();
     selectAndApply(container);
 
-    expect(await screen.findByRole("status")).toHaveTextContent("검수 대기열에 보냈어요");
-    expect(screen.queryByTestId("goal-cover-upload-preview")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "이 사진으로 배너 만들기" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent("목표 배너에 적용했어요");
+    expect(screen.getByRole("img", { name: "달리기 목표 커버" })).toHaveAttribute(
+      "src",
+      "https://cdn.test/cover.webp",
+    );
     expect(mocks.invoke).toHaveBeenCalledTimes(2);
   });
 });

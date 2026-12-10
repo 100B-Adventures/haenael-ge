@@ -1,6 +1,8 @@
-import Link from "next/link";
+"use client";
+
 import { X } from "lucide-react";
 import { GUEST_PREVIEW } from "@/lib/copy/guest-preview";
+import { KakaoLoginLink } from "@/components/auth/KakaoLoginLink";
 
 export function GuestTeaserSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   if (!open) return null;
@@ -24,9 +26,14 @@ export function GuestTeaserSheet({ open, onClose }: { open: boolean; onClose: ()
           <strong>{GUEST_PREVIEW.sampleGoal}</strong>
         </div>
         <p className="social-description">{GUEST_PREVIEW.description}</p>
-        <Link href="/auth/kakao/start?redirect=%2Fme" className="social-primary-action" prefetch={false}>
+        <KakaoLoginLink
+          redirectPath="/me"
+          resolveRedirectPath={() =>
+            window.location.pathname === "/" ? "/me" : window.location.pathname}
+          className="social-primary-action"
+        >
           {GUEST_PREVIEW.primaryAction}
-        </Link>
+        </KakaoLoginLink>
         <button type="button" className="social-secondary-action" onClick={onClose}>
           {GUEST_PREVIEW.secondaryAction}
         </button>

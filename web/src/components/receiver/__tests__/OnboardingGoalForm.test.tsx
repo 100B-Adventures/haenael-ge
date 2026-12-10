@@ -14,16 +14,29 @@
 // 오류로 오고, 온보딩 폼은 /me로 쫓아내지 않고 draft를 보존한 채 인라인 안내만 한다.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import type { User } from "@supabase/supabase-js";
 import { OnboardingGoalForm } from "../OnboardingGoalForm";
+
+vi.mock("@/lib/goal-cover/client-crop", () => ({
+  isValidGoalCoverInput: (file: File) => /^image\/(jpeg|png|webp)$/.test(file.type) && file.size <= 10 * 1024 * 1024,
+  cropGoalCoverFile: async (file: File) => file,
+}));
 import { loadDraft, hasSaveIntent, clearDraft, clearSaveIntent } from "@/lib/utils/draft";
 
 const mockRpc = vi.fn();
+const mockInvoke = vi.fn();
+const mockGoalLookup = vi.fn();
+const mockFetch = vi.fn();
 const mockTrackEvent = vi.fn();
-const mockOnAuthStateChange = vi.fn(() => ({
-  data: { subscription: { unsubscribe: vi.fn() } },
-}));
+const mockGetUser = vi.fn();
+let authStateCallback: ((event: string, session: { user: User } | null) => void) | null = null;
+const mockOnAuthStateChange = vi.fn((
+  callback: (event: string, session: { user: User } | null) => void,
+) => {
+  authStateCallback = callback;
+  return { data: { subscription: { unsubscribe: vi.fn() } } };
+});
 
 // 기본값은 성공(slug 반환). 상한 초과 테스트만 이 값을 override.
 let mockRpcResult: { data: unknown; error: { message: string } | null } = {
@@ -37,7 +50,16 @@ vi.mock("@/lib/analytics", () => ({
 
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
-    auth: { onAuthStateChange: mockOnAuthStateChange },
+    auth: {
+      onAuthStateChange: mockOnAuthStateChange,
+      getUser: mockGetUser,
+    },
+    from: () => ({
+      select: () => ({
+        eq: () => ({ single: () => mockGoalLookup() }),
+      }),
+    }),
+    functions: { invoke: (...args: unknown[]) => mockInvoke(...args) },
     rpc: (...args: unknown[]) => {
       mockRpc(...args);
       return Promise.resolve(mockRpcResult);
@@ -59,8 +81,32 @@ function fillForm() {
 describe("OnboardingGoalForm — 링크는 로그인 이후에만 발급 (회장 2026-07-19)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    authStateCallback = null;
+    mockGetUser.mockResolvedValue({
+      data: { user: null },
+      error: { message: "test_session_unavailable" },
+    });
     localStorage.clear();
     mockRpcResult = { data: [{ slug: "test-slug" }], error: null };
+    mockGoalLookup.mockResolvedValue({ data: { id: 101 }, error: null });
+    mockInvoke.mockImplementation((name: string) => Promise.resolve(
+      name === "goal-cover-sign-upload"
+        ? { data: { upload_url: "https://upload.test/cover", asset_id: "asset-1" }, error: null }
+        : { data: { ok: true }, error: null },
+    ));
+    mockFetch.mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", mockFetch);
+    vi.stubGlobal("crypto", {
+      subtle: { digest: vi.fn(async () => new Uint8Array([1, 2]).buffer) },
+    });
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: vi.fn(() => "blob:goal-cover"),
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      value: vi.fn(),
+    });
   });
 
   it("① 미인증 상태에서 저장 클릭 → LoginSheet만 뜨고 DB 저장은 안 함", async () => {
@@ -138,6 +184,54 @@ describe("OnboardingGoalForm — 링크는 로그인 이후에만 발급 (회장
     expect(hasSaveIntent()).toBe(false);
   });
 
+  it("⑧ INITIAL_SESSION·TOKEN_REFRESHED가 겹쳐도 저장 의도를 한 번만 커밋한다", async () => {
+    localStorage.setItem(
+      "haenael_goal_draft",
+      JSON.stringify({
+        title: "편입 평점 4.0",
+        reason: "",
+        due_date: "2026-12-31",
+        savedAt: new Date().toISOString(),
+      }),
+    );
+    localStorage.setItem("haenael_save_intent", "1");
+    render(<OnboardingGoalForm initialUser={null} />);
+
+    await waitFor(() => expect(authStateCallback).not.toBeNull());
+    act(() => {
+      authStateCallback?.("INITIAL_SESSION", { user: fakeUser });
+      authStateCallback?.("TOKEN_REFRESHED", { user: fakeUser });
+    });
+
+    await waitFor(() => expect(mockRpc).toHaveBeenCalledTimes(1));
+  });
+
+  it("⑨ 다른 탭 로그인 후 focus 복귀 시 getUser 재조회로 자동 저장한다", async () => {
+    localStorage.setItem(
+      "haenael_goal_draft",
+      JSON.stringify({
+        title: "편입 평점 4.0",
+        reason: "",
+        due_date: "2026-12-31",
+        savedAt: new Date().toISOString(),
+      }),
+    );
+    localStorage.setItem("haenael_save_intent", "1");
+    mockGetUser
+      .mockResolvedValueOnce({
+        data: { user: null },
+        error: { message: "not_signed_in" },
+      })
+      .mockResolvedValue({ data: { user: fakeUser }, error: null });
+    render(<OnboardingGoalForm initialUser={null} />);
+
+    await waitFor(() => expect(mockGetUser).toHaveBeenCalledTimes(1));
+    fireEvent.focus(window);
+
+    await waitFor(() => expect(mockRpc).toHaveBeenCalledTimes(1));
+    expect(mockGetUser).toHaveBeenCalledTimes(2);
+  });
+
   it("이미 로그인된 사용자가 저장 버튼을 누르면 즉시 저장(정상 유지)", async () => {
     render(<OnboardingGoalForm initialUser={fakeUser} />);
     fillForm();
@@ -146,7 +240,105 @@ describe("OnboardingGoalForm — 링크는 로그인 이후에만 발급 (회장
     await waitFor(() => {
       expect(mockRpc).toHaveBeenCalledTimes(1);
     });
+    expect(mockRpc).toHaveBeenCalledWith(
+      "create_goal",
+      expect.objectContaining({
+        p_cover_preset_key: null,
+        p_visibility: "PUBLIC",
+      }),
+    );
     expect(hasSaveIntent()).toBe(false);
+  });
+
+  it("FGN-UI-01 비공개 선택은 목표 INSERT RPC에 함께 전달한다", async () => {
+    render(<OnboardingGoalForm initialUser={fakeUser} />);
+    fillForm();
+    fireEvent.click(screen.getByTestId("goal-visibility-PRIVATE"));
+    expect(screen.getByText("나만 볼 수 있고, 친구에게 알리지 않아요.")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("save-goal-button"));
+
+    await waitFor(() => {
+      expect(mockRpc).toHaveBeenCalledWith(
+        "create_goal",
+        expect.objectContaining({ p_visibility: "PRIVATE" }),
+      );
+    });
+  });
+
+  it("WCN-U06 웰컴 알림 요청 실패는 목표 저장 완료를 막지 않는다", async () => {
+    mockFetch.mockRejectedValueOnce(new Error("notification network unavailable"));
+    render(<OnboardingGoalForm initialUser={fakeUser} />);
+    fillForm();
+    fireEvent.click(screen.getByTestId("save-goal-button"));
+
+    await waitFor(() => {
+      expect(mockTrackEvent).toHaveBeenCalledWith("goal_created", {
+        source: "onboarding",
+      });
+    });
+    expect(mockFetch).toHaveBeenCalledWith(
+      "/api/notifications/welcome-cheer",
+      expect.objectContaining({ method: "POST", keepalive: true }),
+    );
+    expect(screen.queryByText("저장 중 오류가 발생했어요. 다시 시도해 주세요.")).not.toBeInTheDocument();
+  });
+
+  it("⑤ 선택한 커버 프리셋을 create_goal 계약에 함께 저장한다", async () => {
+    render(<OnboardingGoalForm initialUser={fakeUser} />);
+    fillForm();
+    fireEvent.click(screen.getByTestId("onboarding-cover-run"));
+    fireEvent.click(screen.getByTestId("save-goal-button"));
+
+    await waitFor(() => {
+      expect(mockRpc).toHaveBeenCalledWith(
+        "create_goal",
+        expect.objectContaining({ p_cover_preset_key: "run" }),
+      );
+    });
+  });
+
+  it("⑥ 직접 고른 사진은 목표 생성 뒤 sign → PUT → finalize 순서로 업로드한다", async () => {
+    render(<OnboardingGoalForm initialUser={fakeUser} />);
+    fillForm();
+    const file = new File(["image-bytes"], "goal.webp", { type: "image/webp" });
+    Object.defineProperty(file, "arrayBuffer", {
+      value: async () => new TextEncoder().encode("image-bytes").buffer,
+    });
+    fireEvent.change(screen.getByTestId("onboarding-cover-file-input"), {
+      target: { files: [file] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "배너로 쓰기" }));
+    await screen.findByText("저장하면 사진 검수를 바로 시작해요.");
+    fireEvent.click(screen.getByTestId("save-goal-button"));
+
+    await waitFor(() => expect(mockInvoke).toHaveBeenCalledTimes(2));
+    expect(mockInvoke).toHaveBeenNthCalledWith(
+      1,
+      "goal-cover-sign-upload",
+      expect.objectContaining({ body: expect.objectContaining({ goal_id: 101 }) }),
+    );
+    expect(mockFetch).toHaveBeenCalledWith(
+      "https://upload.test/cover",
+      expect.objectContaining({ method: "PUT", body: file }),
+    );
+    expect(mockInvoke).toHaveBeenNthCalledWith(
+      2,
+      "goal-cover-finalize",
+      expect.objectContaining({ body: expect.objectContaining({ asset_id: "asset-1" }) }),
+    );
+  });
+
+  it("⑦ 허용하지 않는 사진 형식은 목표 저장 전에 거절한다", async () => {
+    render(<OnboardingGoalForm initialUser={fakeUser} />);
+    const file = new File(["not-an-image"], "goal.gif", { type: "image/gif" });
+    fireEvent.change(screen.getByTestId("onboarding-cover-file-input"), {
+      target: { files: [file] },
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "JPG, PNG, WEBP 형식의 10MB 이하 사진",
+    );
+    expect(mockInvoke).not.toHaveBeenCalled();
   });
 
   it("④ [다중 목표 설계 §4.6] 상한(3개) 도달 시 /me로 쫓아내지 않고 draft를 보존한 채 인라인 안내", async () => {

@@ -5,12 +5,13 @@ import {
 } from "./goal-cover-presets";
 
 export function GoalCover(
-  { presetKey, imageUrl, title, size = "card", caption }: {
+  { presetKey, imageUrl, title, size = "card", caption, priority = false }: {
     presetKey?: string | null;
     imageUrl?: string | null;
     title: string;
     size?: "card" | "hero" | "banner";
     caption?: string;
+    priority?: boolean;
   },
 ) {
   const resolvedPreset = resolveGoalCoverPreset(presetKey, title);
@@ -26,8 +27,9 @@ export function GoalCover(
         alt={imageUrl ? `${title} 목표 커버` : resolvedPreset.alt}
         fill
         sizes="(max-width: 1023px) 100vw, 640px"
-        className="goal-cover-image"
+        className={`goal-cover-image${imageUrl ? " goal-cover-image--uploaded" : ""}`}
         unoptimized={Boolean(imageUrl)}
+        priority={priority}
       />
       <span className="goal-cover-shade" aria-hidden="true" />
       {caption && <span className="goal-cover-caption">{caption}</span>}

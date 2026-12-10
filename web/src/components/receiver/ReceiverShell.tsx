@@ -58,9 +58,10 @@ export function ReceiverBrandMark() {
 
 type ReceiverTopBarProps = {
   variant: "home" | "detail";
+  title?: string;
 };
 
-export function ReceiverTopBar({ variant }: ReceiverTopBarProps) {
+export function ReceiverTopBar({ variant, title }: ReceiverTopBarProps) {
   if (variant === "detail") {
     return (
       <header data-testid="receiver-top-bar-detail">
@@ -71,8 +72,11 @@ export function ReceiverTopBar({ variant }: ReceiverTopBarProps) {
 
   return (
     <header className="mb-5 flex items-center justify-between" data-testid="receiver-top-bar-home">
-      <ReceiverBrandMark />
+      {title
+        ? <h1 className="receiver-page-title">{title}</h1>
+        : <ReceiverBrandMark />}
       <div className="flex items-center gap-3">
+        {title && <ReceiverBrandMark />}
         <NotificationBadge />
         <LogoutButton />
       </div>
@@ -90,7 +94,7 @@ export function BackHomeLink({
   return (
     <Link
       href={href}
-      className="mt-6 block text-center text-xs font-semibold text-[var(--muted-color)]"
+      className="mt-6 flex min-h-11 items-center justify-center text-[length:var(--text-meta-micro)]! font-semibold text-[var(--muted-color)]"
     >
       {label}
     </Link>

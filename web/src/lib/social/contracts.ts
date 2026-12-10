@@ -33,12 +33,29 @@ export type SocialFriend = {
   friend_member_id: string;
   nickname: string | null;
   profile_image: string | null;
+  bio?: string | null;
   relationship_direction: RelationshipDirection;
   recent_message: string | null;
+  recent_message_goal_id?: number | null;
+  recent_message_goal_title?: string | null;
+  recent_message_direction?: "SENT" | "RECEIVED" | null;
   goals: SocialGoal[];
 };
 
 export type FriendGoalsResponse = { friends: SocialFriend[] };
+
+export type UnlinkedCheerHistoryItem = {
+  record_key: string;
+  display_name: string | null;
+  message: string | null;
+  created_at: string;
+  is_anonymous: boolean;
+  direction: "CHEERED_ME";
+};
+
+export type UnlinkedCheerHistoryResponse = {
+  items: UnlinkedCheerHistoryItem[];
+};
 
 export type FriendGoalDetail = SocialGoal & {
   reason: string | null;
@@ -47,6 +64,16 @@ export type FriendGoalDetail = SocialGoal & {
     is_anonymous: boolean;
   }>;
   wordmap: Array<{ word: string; weight: number }>;
+};
+
+export type FriendCheerHistoryItem = {
+  cheer_id: number;
+  goal_id: number;
+  goal_title: string;
+  message: string | null;
+  created_at: string;
+  direction: "SENT" | "RECEIVED";
+  is_anonymous?: boolean;
 };
 
 export type InvitePreview = {
@@ -109,6 +136,7 @@ export type SentCheer = {
   profile_image: string | null;
   message: string | null;
   created_at: string;
+  is_anonymous?: boolean;
 };
 
 export type GoalCheerSummary = {
@@ -146,6 +174,16 @@ export function asFriendGoals(value: unknown): FriendGoalsResponse {
   if (!value || typeof value !== "object") return { friends: [] };
   const friends = (value as { friends?: unknown }).friends;
   return { friends: Array.isArray(friends) ? friends as SocialFriend[] : [] };
+}
+
+export function asUnlinkedCheerHistory(
+  value: unknown,
+): UnlinkedCheerHistoryResponse {
+  if (!value || typeof value !== "object") return { items: [] };
+  const items = (value as { items?: unknown }).items;
+  return {
+    items: Array.isArray(items) ? items as UnlinkedCheerHistoryItem[] : [],
+  };
 }
 
 export function asFriendGoalDetail(value: unknown): FriendGoalDetail | null {

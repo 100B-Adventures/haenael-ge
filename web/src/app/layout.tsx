@@ -2,12 +2,20 @@
 // folder-structure.md: "루트: Pretendard·토큰·Toaster(Sonner)"
 
 import type { Metadata, Viewport } from "next";
+import { DEFAULT_OG_IMAGE } from "@/lib/og";
 import localFont from "next/font/local";
 import { Toaster } from "sonner";
+import { AnalyticsConsentProvider } from "@/components/analytics/AnalyticsConsentProvider";
 import { GoogleAnalytics } from "@/components/analytics/GoogleAnalytics";
+import { MetaPixel } from "@/components/analytics/MetaPixel";
+import { MicrosoftClarity } from "@/components/analytics/MicrosoftClarity";
+import { SensitiveNavigationBoundary } from "@/components/analytics/SensitiveNavigationBoundary";
+import { SignupConversion } from "@/components/analytics/SignupConversion";
 import { ConditionalFooter } from "@/components/common/ConditionalFooter";
 import { RegisterServiceWorker } from "@/components/pwa/RegisterServiceWorker";
+import { WhatsNewCard } from "@/components/releases/WhatsNewCard";
 import "./globals.css";
+import "@/components/social/friend-profile.css";
 
 // Pretendard Variable — 한국어 웹 표준 가변 폰트
 // 소스: npm pretendard → public/fonts/PretendardVariable.woff2
@@ -29,7 +37,9 @@ export const metadata: Metadata = {
     type: "website",
     locale: "ko_KR",
     siteName: "해낼게",
+    images: [DEFAULT_OG_IMAGE],
   },
+  twitter: { card: "summary_large_image", images: [DEFAULT_OG_IMAGE.url] },
   // 홈 화면 추가용. 매니페스트는 app/manifest.ts 가 만든다.
   manifest: "/manifest.webmanifest",
   icons: {
@@ -43,6 +53,16 @@ export const metadata: Metadata = {
     capable: true,
     title: "해낼게",
     statusBarStyle: "default",
+  },
+  // Search Console URL 접두어 속성 https://haenael-ge.vercel.app/ 소유 확인(2026-11-03). 지우면 확인이 풀린다.
+  verification: {
+    google: [
+      "007ezK4On6DFJDGYS_WkUBzXCiac27i59jEMuBMuL4c",
+      "XUrxD5gwZQttnOgeO08tQJGZg7yZN4aHHZB38EPJeIw",
+    ],
+    other: {
+      "naver-site-verification": "e360b73dcf21099e19c1acf7aaf3ae67242f68fe",
+    },
   },
 };
 
@@ -59,11 +79,18 @@ export default function RootLayout({
   return (
     <html lang="ko" className={`${pretendard.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-background text-foreground font-[family-name:var(--font-pretendard)]!">
-        <GoogleAnalytics />
-        <RegisterServiceWorker />
-        <div className="flex-1 flex flex-col">{children}</div>
-        <ConditionalFooter />
-        <Toaster richColors position="top-center" />
+        <AnalyticsConsentProvider>
+          <GoogleAnalytics />
+          <MetaPixel />
+          <MicrosoftClarity />
+          <SensitiveNavigationBoundary />
+          <SignupConversion />
+          <WhatsNewCard />
+          <RegisterServiceWorker />
+          <div className="flex-1 flex flex-col">{children}</div>
+          <ConditionalFooter />
+          <Toaster richColors position="top-center" />
+        </AnalyticsConsentProvider>
       </body>
     </html>
   );

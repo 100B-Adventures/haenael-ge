@@ -64,17 +64,25 @@ export function NotificationBadge({ className }: NotificationBadgeProps) {
     if (n.type === "CHEER_RECEIVED") {
       return "조용한 응원이 도착했어요 🍀";
     }
+    if (n.type === "GOAL_CREATED") {
+      return "목표가 등록됐어요. 해낼게가 첫 응원을 보냈어요 🍀";
+    }
+    if (n.type === "FRIEND_GOAL_CREATED") {
+      return n.message ?? "친구가 새 목표를 만들었어요";
+    }
     return "새 알림이 있어요";
   }
 
-  // 알림 타입 → 라우팅 대상. notification 테이블엔 target/link 컬럼이 없고(스키마
-  // 20260705163137_init_schema.sql notification 정의 참조) 현재 유일 타입인
-  // CHEER_RECEIVED는 받는사람(goal 소유자) 전용 알림 — 소유자의 활성 목표는 항상 1개
-  // (goal_one_active_per_member 제약)라 goalId 없이도 /me로 결정 라우팅 가능하다.
-  // 타입이 늘면 이 스위치에 분기만 추가하면 됨.
+  // 알림 타입 → 라우팅 대상. 친구 목표 알림은 actor와 goal 메타데이터를 함께
+  // 저장하므로 친구 상세의 해당 목표로 바로 이동한다.
   function notifTarget(n: NotificationRow): string {
     switch (n.type) {
+      case "FRIEND_GOAL_CREATED":
+        return n.actor_member_id && n.goal_id
+          ? `/friends/${n.actor_member_id}?goal=${n.goal_id}`
+          : "/friends";
       case "CHEER_RECEIVED":
+      case "GOAL_CREATED":
         return "/me";
       default:
         return "/me";

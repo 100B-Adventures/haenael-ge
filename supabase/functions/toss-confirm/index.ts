@@ -1,18 +1,19 @@
-// toss-confirm — POST: 서버승인 + payment DONE + cheer CONFIRMED + ledger EARN
+// toss-confirm — POST: 확정 영수증 재조회 또는 서버승인 + payment DONE + cheer CONFIRMED + ledger EARN
 // architecture: 토스 서버승인(paymentKey+orderId+amount) → 원장 EARN → cheer CONFIRMED 원자적.
 //
 // 알림(N1/N2): 받는사람 인앱 알림은 confirm_cheer_payment RPC 트랜잭션 안에서
 // 먼저 생성한다. RPC 커밋 성공 뒤 member.phone이 있을 때만 notify EF를 호출하며,
 // 전화번호/환경변수/발송 오류는 기존 INAPP 알림으로 강등해 결제를 깨뜨리지 않는다.
 
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { withRegionHeader } from "../_shared/region.ts";
-import { isCardPaymentMethod, TossClient } from "../_shared/toss.ts";
+import { isSupportedCheerPaymentMethod, TossClient } from "../_shared/toss.ts";
 import { toPublicError } from "../_shared/errors.ts";
 import { sendSlackAlert } from "../_shared/slack.ts";
 import { dispatchCheerReceivedNotification } from "../_shared/cheer-notification.ts";
 import { isAlimtalkConfigured } from "../_shared/alimtalk.ts";
 import { firePay } from "../_shared/ops-event.ts";
+import { serveWithGlitchTip } from "../_shared/glitchtip.ts";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -36,6 +37,7 @@ function sanitizedConfirmResponse(confirm: {
   status: string;
   totalAmount: number;
   method: string;
+  easyPay?: { provider: string; amount: number; discountAmount: number };
   approvedAt: string;
   receiptUrl?: string;
 }) {
@@ -46,8 +48,58 @@ function sanitizedConfirmResponse(confirm: {
     status: confirm.status,
     totalAmount: confirm.totalAmount,
     method: confirm.method,
+    easyPay: confirm.easyPay ?? null,
     approvedAt: confirm.approvedAt,
     receiptUrl: confirm.receiptUrl ?? null,
+  };
+}
+
+type ConversionLease = {
+  leaseToken: string;
+  eventId: string;
+  expiresAt: string;
+};
+
+type ConversionDelivery =
+  | { state: "leased"; lease: ConversionLease }
+  | { state: "pending"; retryAt: string | null }
+  | { state: "sent" }
+  | { state: "unavailable" };
+
+async function leaseBrowserConversion(
+  supabase: SupabaseClient,
+  orderId: string,
+  paymentKey: string,
+): Promise<ConversionDelivery> {
+  const { data, error } = await supabase.rpc("lease_payment_conversion", {
+    p_order_id: orderId,
+    p_payment_key: paymentKey,
+    p_lease_seconds: 300,
+  });
+  if (error) {
+    // 분석 이벤트 lease 실패는 결제 성공을 뒤집지 않는다. 전환은 안전하게 생략한다.
+    console.error("[toss-confirm] browser conversion lease failed:", error);
+    return { state: "unavailable" };
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  if (row?.delivery_state === "sent") return { state: "sent" };
+  if (row?.delivery_state === "pending" && row?.eligible !== true) {
+    return {
+      state: "pending",
+      retryAt: typeof row.expires_at === "string" ? row.expires_at : null,
+    };
+  }
+  if (
+    row?.eligible !== true || typeof row.lease_token !== "string" ||
+    typeof row.event_id !== "string" || typeof row.expires_at !== "string"
+  ) return { state: "unavailable" };
+  return {
+    state: "leased",
+    lease: {
+      leaseToken: row.lease_token,
+      eventId: row.event_id,
+      expiresAt: row.expires_at,
+    },
   };
 }
 
@@ -65,13 +117,7 @@ export async function handleTossConfirm(req: Request) {
     });
   }
 
-  if (Deno.env.get("PAYMENTS_ENABLED") !== "true") {
-    return json(503, {
-      error: {
-        code: "payments_disabled",
-      },
-    });
-  }
+  const paymentsEnabled = Deno.env.get("PAYMENTS_ENABLED") === "true";
 
   const authHeader = req.headers.get("Authorization") ?? "";
   if (!authHeader.startsWith("Bearer ")) {
@@ -89,12 +135,14 @@ export async function handleTossConfirm(req: Request) {
     });
   }
 
-  const paymentKey =
-    typeof body.paymentKey === "string" ? body.paymentKey.trim() : "";
+  const paymentKey = typeof body.paymentKey === "string"
+    ? body.paymentKey.trim()
+    : "";
   const orderId = typeof body.orderId === "string" ? body.orderId.trim() : "";
+  const action = typeof body.action === "string" ? body.action : "confirm";
   const amount = Number(body.amount);
 
-  if (!paymentKey || !orderId || !Number.isInteger(amount) || amount < 1000) {
+  if (!paymentKey || !orderId) {
     return json(400, {
       error: {
         code: "validation_error",
@@ -104,7 +152,6 @@ export async function handleTossConfirm(req: Request) {
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const tossSecretKey = Deno.env.get("TOSS_SECRET_KEY");
   if (!supabaseUrl || !serviceKey) {
     await sendSlackAlert({
       event: "toss_confirm_missing_env",
@@ -117,28 +164,51 @@ export async function handleTossConfirm(req: Request) {
       },
     });
   }
-  if (!tossSecretKey) {
-    await sendSlackAlert({
-      event: "toss_confirm_missing_env",
-      severity: "critical",
-      summary: "toss-confirm missing TOSS_SECRET_KEY",
-    });
-    return json(503, {
-      error: {
-        code: "missing_toss_secret",
-      },
-    });
-  }
-
   const supabase = createClient(supabaseUrl, serviceKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
+  if (action === "lease_conversion") {
+    if (!paymentsEnabled) {
+      return json(503, { error: { code: "payments_disabled" } });
+    }
+    const conversionDelivery = await leaseBrowserConversion(
+      supabase,
+      orderId,
+      paymentKey,
+    );
+    return json(200, {
+      conversionLease: conversionDelivery.state === "leased"
+        ? conversionDelivery.lease
+        : null,
+      conversionDelivery,
+    });
+  }
+
+  if (action !== "confirm" || !Number.isInteger(amount) || amount < 1000) {
+    return json(400, { error: { code: "validation_error" } });
+  }
+
   const { data: existingPayment, error: paymentLookupErr } = await supabase
     .from("payment")
-    .select("id,amount_krw,status")
+    .select("id,amount_krw,status,payment_key")
     .eq("order_id", orderId)
     .single();
+
+  // 결제가 꺼진 Preview에서도 이미 확정된 영수증만 읽을 수 있다. 신규 처리와
+  // 주문 존재 여부는 계속 숨기며, paymentKey·amount가 정확한 DONE 행만 아래의
+  // 기존 RPC 검증으로 보낸다.
+  if (
+    !paymentsEnabled && (
+      paymentLookupErr || !existingPayment ||
+      !["DONE", "FAILED", "CANCELED"].includes(existingPayment.status) ||
+      existingPayment.amount_krw !== amount ||
+      typeof existingPayment.payment_key !== "string" ||
+      existingPayment.payment_key !== paymentKey
+    )
+  ) {
+    return json(503, { error: { code: "payments_disabled" } });
+  }
 
   if (paymentLookupErr || !existingPayment) {
     return json(404, {
@@ -149,6 +219,15 @@ export async function handleTossConfirm(req: Request) {
     return json(400, {
       error: { code: "amount_mismatch" },
     });
+  }
+
+  // 이미 보상 처리된 결제를 성공 URL 새로고침이 다시 Toss 승인 API로 보내지 않는다.
+  // 브라우저에는 저장된 최종 상태만 코드로 돌려주고, 화면이 고정 문구로 안내한다.
+  if (existingPayment.status === "FAILED") {
+    return json(409, { error: { code: "payment_failed" } });
+  }
+  if (existingPayment.status === "CANCELED") {
+    return json(409, { error: { code: "payment_canceled" } });
   }
 
   if (existingPayment.status === "DONE") {
@@ -174,8 +253,12 @@ export async function handleTossConfirm(req: Request) {
       return json(409, { error: { code: toPublicError(error?.message).code } });
     }
 
-    // 웹훅이 먼저 확정했거나 최초 송신이 유실된 경우의 복구 경로. 키가 같아 수신 측에서 한 건이 된다.
-    firePay(orderId, amount);
+    // 결제 기능이 켜진 환경에서만 전환 송신을 복구한다. 비활성 Preview의 DONE
+    // 경로는 영수증 읽기 전용이며 외부 송신이나 새 lease를 만들지 않는다.
+    if (paymentsEnabled) firePay(orderId, amount);
+    const conversionDelivery = paymentsEnabled
+      ? await leaseBrowserConversion(supabase, orderId, paymentKey)
+      : { state: "unavailable" as const };
     return json(200, {
       paymentId: data[0].payment_id,
       cheerId: data[0].cheer_id,
@@ -183,6 +266,28 @@ export async function handleTossConfirm(req: Request) {
       goalTitle: data[0].goal_title,
       displayName: data[0].display_name,
       idempotent: true,
+      conversionLease: conversionDelivery.state === "leased"
+        ? conversionDelivery.lease
+        : null,
+      conversionDelivery,
+    });
+  }
+
+  if (!paymentsEnabled) {
+    return json(503, { error: { code: "payments_disabled" } });
+  }
+
+  const tossSecretKey = Deno.env.get("TOSS_SECRET_KEY");
+  if (!tossSecretKey) {
+    await sendSlackAlert({
+      event: "toss_confirm_missing_env",
+      severity: "critical",
+      summary: "toss-confirm missing TOSS_SECRET_KEY",
+    });
+    return json(503, {
+      error: {
+        code: "missing_toss_secret",
+      },
     });
   }
 
@@ -211,22 +316,23 @@ export async function handleTossConfirm(req: Request) {
     });
   }
 
-  // 클라이언트의 CARD 선택 검사는 UX 경계일 뿐 보안 경계가 아니다. 승인 응답이
-  // 카드가 아니면 DB·원장에 반영하기 전에 즉시 전액취소해 비카드 결제를 격리한다.
-  if (!isCardPaymentMethod(confirm.method)) {
+  // 클라이언트 검사는 UX 경계일 뿐 보안 경계가 아니다. 토스 승인 응답이 카드나
+  // provider가 확인된 간편결제가 아니면 DB·원장 반영 전에 전액취소한다.
+  if (!isSupportedCheerPaymentMethod(confirm)) {
     let canceled = false;
     let cancelError: string | null = null;
     try {
       await toss.cancelPayment(
         confirm.paymentKey,
-        "해낼게 카드 전용 주문에 허용되지 않은 결제수단",
+        "해낼게 응원 주문에 허용되지 않은 결제수단",
       );
       canceled = true;
     } catch (error) {
-      const cancelErrorMessage =
-        error instanceof Error ? error.message : "cancel_failed";
+      const cancelErrorMessage = error instanceof Error
+        ? error.message
+        : "cancel_failed";
       cancelError = cancelErrorMessage;
-      console.error("[toss-confirm] non-card compensation failed:", error);
+      console.error("[toss-confirm] unsupported-method compensation failed:", error);
     }
 
     const { error: compensationRecordError } = await supabase.rpc(
@@ -253,9 +359,11 @@ export async function handleTossConfirm(req: Request) {
       await sendSlackAlert({
         event: "payment_reconcile_failed",
         severity: "critical",
-        summary: "Non-card payment could not be safely compensated",
+        summary: "Unsupported payment method could not be safely compensated",
         fields: {
           orderId,
+          amount,
+          reason: "unsupported_payment_method",
           method: confirm.method,
           canceled,
           compensationRecorded,
@@ -263,7 +371,7 @@ export async function handleTossConfirm(req: Request) {
       });
       return json(502, {
         error: {
-          code: "non_card_compensation_failed",
+          code: "manual_reconcile_required",
         },
       });
     }
@@ -309,8 +417,9 @@ export async function handleTossConfirm(req: Request) {
       );
       compensated = true;
     } catch (cancelErr) {
-      compensationError =
-        cancelErr instanceof Error ? cancelErr.message : "Toss cancel failed";
+      compensationError = cancelErr instanceof Error
+        ? cancelErr.message
+        : "Toss cancel failed";
       console.error(
         "[toss-confirm] Toss cancel compensation failed:",
         cancelErr,
@@ -337,12 +446,26 @@ export async function handleTossConfirm(req: Request) {
       console.error("[toss-confirm] compensation audit failed:", recordErr);
     }
 
-    // 클라이언트 응답은 화이트리스트 code 하나뿐이다. compensation 관련 세부와
-    // Toss 벤더 원문은 응답 바디에 싣지 않고 서버 로그와 보상 감사 기록에만 남긴다.
-    return json(500, {
-      error: {
-        code: toPublicError(error?.message).code,
-      },
+    if (!compensated || recordErr) {
+      await sendSlackAlert({
+        event: "payment_manual_reconcile_required",
+        severity: "critical",
+        summary: "Approved payment requires manual reconciliation",
+        fields: {
+          orderId,
+          amount,
+          reason: "database_confirmation_failed",
+          compensated,
+          compensationRecorded: !recordErr,
+        },
+      });
+      return json(502, {
+        error: { code: "manual_reconcile_required" },
+      });
+    }
+
+    return json(409, {
+      error: { code: "payment_cancelled_after_confirmation_error" },
     });
   }
 
@@ -367,8 +490,8 @@ export async function handleTossConfirm(req: Request) {
       },
       invokeNotify: async (payload) => {
         const notifyInternalToken = Deno.env.get("NOTIFY_INTERNAL_TOKEN") ?? "";
-        const { data: notifyData, error: notifyError } =
-          await supabase.functions.invoke("notify", {
+        const { data: notifyData, error: notifyError } = await supabase
+          .functions.invoke("notify", {
             headers: { "x-notify-internal-token": notifyInternalToken },
             body: payload,
           });
@@ -382,15 +505,25 @@ export async function handleTossConfirm(req: Request) {
     },
   );
 
+  const conversionDelivery = await leaseBrowserConversion(
+    supabase,
+    orderId,
+    confirm.paymentKey,
+  );
+
   return json(200, {
     paymentId: confirmed.payment_id,
     cheerId: confirmed.cheer_id,
     memberId: confirmed.member_id,
     goalTitle: confirmed.goal_title,
     displayName: confirmed.display_name,
+    conversionLease: conversionDelivery.state === "leased"
+      ? conversionDelivery.lease
+      : null,
+    conversionDelivery,
   });
 }
 
 if (import.meta.main) {
-  Deno.serve(handleTossConfirm);
+  serveWithGlitchTip("toss-confirm", handleTossConfirm);
 }

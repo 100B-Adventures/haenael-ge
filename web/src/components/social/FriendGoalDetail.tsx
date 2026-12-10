@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Clover, Plus } from "lucide-react";
 import { useState } from "react";
 import type {
+  FriendCheerHistoryItem,
   FriendGoalDetail as FriendGoalDetailData,
   RelationshipDirection,
   SocialGoal,
@@ -16,6 +17,9 @@ import { Wordmap } from "@/components/goal/Wordmap";
 import { FriendRelationshipBadge } from "./FriendRelationshipBadge";
 import { ClampText } from "@/components/common/ClampText";
 import { PRODUCT_COPY } from "@/lib/copy/generated/components-social-friendgoaldetail";
+import { formatDate } from "@/lib/utils/format";
+import { ProfileAvatar } from "./ProfileAvatar";
+import { normalizeProfileImageUrl } from "@/lib/profile-image";
 
 function objectParticle(name: string) {
   const code = name.codePointAt(name.length - 1) ?? 0;
@@ -25,16 +29,26 @@ function objectParticle(name: string) {
 }
 
 export function FriendGoalDetail(
-  { friendId, nickname, profileImage, relationshipDirection, recentMessage, detail, friendGoals }: {
+  { friendId, nickname, profileImage, bio, relationshipDirection, recentMessage, recentMessageGoalId, recentMessageGoalTitle, recentMessageDirection, detail, friendGoals, cheerHistory = [] }: {
     friendId: string;
     nickname: string | null;
     profileImage?: string | null;
+    bio?: string | null;
     relationshipDirection: RelationshipDirection;
     recentMessage?: string | null;
+    recentMessageGoalId?: number | null;
+    recentMessageGoalTitle?: string | null;
+    recentMessageDirection?: "SENT" | "RECEIVED" | null;
     detail: FriendGoalDetailData;
     friendGoals: SocialGoal[];
+    cheerHistory?: FriendCheerHistoryItem[];
   },
 ) {
+  const recentSentGoalIsActive = friendGoals.some((goal) =>
+    goal.goal_id === recentMessageGoalId
+  );
+  const recentSentGoalIsInactive = recentMessageDirection === "SENT" &&
+    !recentSentGoalIsActive;
   const router = useRouter();
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,11 +81,18 @@ export function FriendGoalDetail(
         <FriendRelationshipBadge direction={relationshipDirection} />
         <p>{displayName}{PRODUCT_COPY.TEXT_003}</p>
       </section>
-      <div className="friend-detail-portrait">
-        {profileImage
-          ? <Image src={profileImage} alt={displayName} fill sizes="346px" unoptimized />
-          : <span aria-hidden="true">{Array.from(displayName)[0]}</span>}
-        <strong>{displayName}</strong>
+      <div className="friend-detail-profile">
+        <ProfileAvatar
+          className="friend-detail-avatar-large"
+          name={displayName}
+          imageUrl={profileImage}
+          sizes="88px"
+          testId="friend-detail-avatar"
+        />
+        <div className="friend-detail-profile-copy">
+          <strong>{displayName}</strong>
+          <p>{bio ?? ""}</p>
+        </div>
       </div>
       <section className="friend-together-card">
         {detail.cheer_count > 0 && (
@@ -81,7 +102,7 @@ export function FriendGoalDetail(
               return (
                 <span key={index} data-testid={supporter?.profile_image ? "supporter-avatar" : "neutral-supporter"}>
                   {supporter?.profile_image && !supporter.is_anonymous
-                    ? <Image src={supporter.profile_image} alt="" width={32} height={32} unoptimized />
+                    ? <Image src={normalizeProfileImageUrl(supporter.profile_image) ?? supporter.profile_image} alt="" width={32} height={32} unoptimized />
                     : <Clover aria-hidden="true" />}
                 </span>
               );
@@ -95,6 +116,12 @@ export function FriendGoalDetail(
           <strong>{detail.cheer_count}{PRODUCT_COPY.TEXT_004}{displayName}{objectParticle(displayName)}{PRODUCT_COPY.TEXT_005}</strong>
         </div>
       </section>
+      <Link
+        href={`/g/${detail.slug}#cheer`}
+        className="friend-goal-cheer-action"
+      >
+        이 목표 응원하기
+      </Link>
       <section className="friend-wordmap-card">
         <div className="friend-wordmap-heading">
           <h2>{displayName}{PRODUCT_COPY.TEXT_007}</h2>
@@ -110,11 +137,62 @@ export function FriendGoalDetail(
         />
         <p className="social-muted">{PRODUCT_COPY.TEXT_009}</p>
       </section>
-      {recentMessage && (
+      {recentMessage &&
+          (recentMessageDirection === "RECEIVED" ||
+            recentSentGoalIsInactive ||
+            recentMessageGoalId === detail.goal_id) && (
         <section className="friend-recent-cheer" aria-label={PRODUCT_COPY.TEXT_006}>
+          <strong className="friend-recent-cheer-direction">
+            {recentMessageDirection === "SENT"
+              ? recentSentGoalIsInactive
+                ? `${PRODUCT_COPY.TEXT_023} · ‘${recentMessageGoalTitle ?? PRODUCT_COPY.TEXT_025}’`
+                : PRODUCT_COPY.TEXT_023
+              : recentMessageDirection === "RECEIVED"
+                ? `${PRODUCT_COPY.TEXT_024} ‘${recentMessageGoalTitle ?? PRODUCT_COPY.TEXT_025}’`
+                : "응원 메시지"}
+          </strong>
           <ClampText toggleLabel={`${displayName}의 최근 응원 내용`}>
             {recentMessage}
           </ClampText>
+        </section>
+      )}
+      {cheerHistory.length > 0 && (
+        <section className="friend-cheer-history" data-testid="friend-cheer-history">
+          <h2 className="my-section-title">{PRODUCT_COPY.TEXT_017}</h2>
+          <div className="my-cheer-list">
+            {cheerHistory.map((cheer) => {
+              const sent = cheer.direction === "SENT";
+              return (
+                <article
+                  key={cheer.cheer_id}
+                  data-direction={cheer.direction}
+                  data-testid="friend-cheer-history-item"
+                >
+                  <span className="my-cheer-avatar" aria-hidden="true">
+                    {sent ? "↑" : "↓"}
+                  </span>
+                  <div>
+                    <strong>
+                      {sent
+                        ? `${displayName}${PRODUCT_COPY.TEXT_018}`
+                        : `${displayName}${PRODUCT_COPY.TEXT_019}`}
+                    </strong>
+                    {sent && cheer.is_anonymous && (
+                      <small className="friend-cheer-anonymous">익명으로 보냄</small>
+                    )}
+                    <small className="friend-cheer-goal-title">{cheer.goal_title}</small>
+                    <ClampText className="my-cheer-message">
+                      {`💬 ${cheer.message || PRODUCT_COPY.TEXT_020}`}
+                    </ClampText>
+                  </div>
+                  <div className="my-cheer-status">
+                    <strong>{sent ? PRODUCT_COPY.TEXT_021 : PRODUCT_COPY.TEXT_022}</strong>
+                    <small>{formatDate(cheer.created_at)}</small>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         </section>
       )}
       <Link href="/invite" className="friend-reinvite">

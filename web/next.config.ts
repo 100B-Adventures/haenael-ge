@@ -9,6 +9,7 @@ const isDevelopment = process.env.NODE_ENV === "development";
  * - Supabase REST/Auth/Storage/Edge Functions and optional Realtime websocket
  * - Toss Payments v2 SDK and its hosted payment UI
  * - Google Analytics 4 (gtag.js)
+ * - Microsoft Clarity, Meta Pixel (fbevents.js, /tr beacon)
  * - Arbitrary HTTPS profile images stored by connected identity providers
  *
  * Kakao OAuth is a top-level redirect, not an embedded resource. Vercel Analytics
@@ -32,22 +33,30 @@ export function buildContentSecurityPolicy(
   supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL,
 ) {
   const localQaOrigins = localSupabaseCspOrigins(supabaseUrl);
+  const localQaImageOrigins = localQaOrigins.filter((origin) =>
+    origin.startsWith("http://") || origin.startsWith("https://")
+  );
   return [
   "default-src 'self'",
   "base-uri 'self'",
   "object-src 'none'",
   "frame-ancestors 'none'",
-  "form-action 'self' https://*.tosspayments.com https://*.toss.im",
+  // 카카오톡 공유: SDK 가 sharer.kakao.com 으로 form POST 하고, 카카오 미로그인이면 accounts.kakao.com 로그인으로
+  // 넘긴다. form-action 은 이 리다이렉트에도 걸린다(2026-11-21 staging 공유창 미열림 실측).
+  "form-action 'self' https://sharer.kakao.com https://accounts.kakao.com https://*.tosspayments.com https://*.toss.im",
   [
     "script-src 'self' 'unsafe-inline'",
     development ? "'unsafe-eval'" : "",
     "https://js.tosspayments.com",
     "https://www.googletagmanager.com",
+    "https://*.clarity.ms",
+    "https://connect.facebook.net",
+    "https://t1.kakaocdn.net",
   ]
     .filter(Boolean)
     .join(" "),
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
+  ["img-src 'self' data: blob: https:", ...localQaImageOrigins].join(" "),
   "font-src 'self' data:",
   [
     "connect-src 'self'",
@@ -62,6 +71,13 @@ export function buildContentSecurityPolicy(
     "https://*.google-analytics.com",
     "https://*.analytics.google.com",
     "https://www.googletagmanager.com",
+    "https://www.google.com",
+    "https://*.clarity.ms",
+    "https://connect.facebook.net",
+    "https://www.facebook.com",
+    "https://glitchtip.sj-onpremise-cloudflare-tunnel.cloud",
+    // 카카오톡 공유 SDK(Kakao.Share.sendDefault)가 템플릿 검증을 이 주소로 보낸다(2026-11-20 운영 "요청 실패" 사고).
+    "https://kapi.kakao.com",
   ].filter(Boolean).join(" "),
   "frame-src https://*.tosspayments.com https://*.toss.im",
   "worker-src 'self' blob:",
@@ -95,10 +111,20 @@ export const SECURITY_HEADERS = [
 const APP_VERSION = (
   JSON.parse(readFileSync(path.join(__dirname, "package.json"), "utf8")) as { version: string }
 ).version;
+const APP_DEPLOY =
+  process.env.DEPLOY_SOURCE_SHA?.trim()
+  || process.env.VERCEL_GIT_COMMIT_SHA?.trim()
+  || process.env.VERCEL_DEPLOYMENT_ID?.trim()
+  || "local";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  env: { NEXT_PUBLIC_APP_VERSION: APP_VERSION },
+  env: {
+    NEXT_PUBLIC_APP_VERSION: APP_VERSION,
+    NEXT_PUBLIC_APP_DEPLOY: APP_DEPLOY,
+    NEXT_PUBLIC_GLITCHTIP_ENVIRONMENT:
+      process.env.VERCEL_ENV === "production" ? "production" : "preview",
+  },
   typescript: {
     tsconfigPath: isDevelopment ? "tsconfig.json" : "tsconfig.build.json",
   },

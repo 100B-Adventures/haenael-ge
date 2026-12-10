@@ -8,16 +8,22 @@ line: v2
 repo: /Users/sj/sj_code_master/haenael-ge
 pipeline_version: 1
 controller: claude  # 승인(qa 독립 검증) = Claude, 개발·QA 루프 = Codex Goal (회장 2026-11-08)
-current_stage: qa
+current_stage: ship  # 운영 2.4.7(7ee754d) 배포됨. 2.4.x 는 /approve qa 를 거치지 않았다(마지막 qa 승인 회귀 = 2.3.2)
 latest_preview_deployment:
-  version: 2.1.0
-  source_sha: b875db8f05c75289793a9ca27f81e825c43d0151
-  url: https://haenael-ge-v2-staging-100-b.vercel.app
-  immutable_url: https://haenael-kg4c3whk2-100-b.vercel.app
-  supabase_project_ref: ezzklgotgydwxqebfoys
-  smoke_evidence: .goal/runs/root-qa-sp04-b875db8-20261105.log
-  qa_approved: false
-  production_deployed: false
+  version: 2.4.7
+  source_sha: 7ee754d2dbb2f693a304ea8e34d8aed2c9e7f554
+  url: https://haenael-nx80f8nv0-haenaelgeofficial-8330.vercel.app
+  qa_approved: false  # 관찰: health·/·/updates·/privacy 200, CSP 확인, CI 48500675545. 전체 회귀·독립 QA 는 안 함
+  production_deployed: true
+latest_production_deployment:
+  version: 2.4.7
+  source_sha: 7ee754d2dbb2f693a304ea8e34d8aed2c9e7f554
+  url: https://haenael-ge.vercel.app
+  deployment: haenael-mk953iokn-haenaelgeofficial-8330.vercel.app (vercel deploy --prod)
+  supabase_project_ref: ossvejipdivgxzcqszbw
+  ci: "main 7ee754d CI 48500675545 success"
+  approval: '회장 2026-12-10 20:57 "해"(20:09 보고의 2.4.7 배포 추천안에 대한 답)'
+  observed: "2026-12-11 00:59 KST /api/health 2.4.7 · 7ee754d"
 stage_timestamps:
   plan:       { completed: 2026-10-13 10:20 }
   # 2026-10-19 04:1x design 승격. 회장 1차 조건부 승인(D-036)의 조건이 충족됐다.
@@ -26,27 +32,31 @@ stage_timestamps:
   design:     { completed: 2026-10-13 10:20 }
   eng-design: { completed: 2026-10-13 10:20 }
   build:      { entered: 2026-10-20 15:40, completed: 2026-10-25 13:23 }
-  qa:         { entered: 2026-10-25 13:23 }
-  ship:       { status: not-entered }
-release_train: 2.0
+  qa:         { entered: 2026-10-25 13:23, completed: 2026-11-08 03:27 }
+  ship:       { completed: 2026-11-08 03:28 }
+release_train: 2.4
 distribution:
   selected:
     - { channel: web, priority: primary, reason: "D-018 웹 우선. SSR 가능·즉시 배포·심사 없음" }
     - { channel: appintoss, priority: secondary, reason: "D-018 모바일 2차. CSR 전용·심사 필요" }
 release_targets:
+  - { release: 2.4.7, channel: web, url: https://haenael-ge.vercel.app, deployed: 2026-12-10, health_version: 2.4.7 }
+  - { release: 2.1.1, channel: web, url: https://haenael-ge.vercel.app, deployed: 2026-11-08 03:28, health_version: 2.1.1 }
   - { release: 2.0.0, channel: web, url: https://haenael-ge.vercel.app, deployed: 2026-10-14 00:56, health_version: 2.0.0 }
+# approved_stages: 2026-11-11 14:27 KST 독립 검증 6차로 마지막 단계 추가. stage-gate 가 읽는 단일 필드
+approved_stages: [plan, design, eng-design, build, qa]
 approved_artifacts:
   plan:
     - { path: docs/plan/haenael-v2-blueprint-v1.0.0-opus48.md, version: 1.0.0, status: approved, label: "V2 청사진" }
   design:
     # v2 소셜 바이럴 루프 라운드 (2026-09-16 ~ 2026-10-12). core 라인에서 이관.
-    - { path: docs/design/prototypes/social-viral-loop-v3-opus5.html, version: 3.0.0, status: approved, label: "소셜 바이럴 루프 v3 프로토타입(6차 개정 + D-041 확정 반영 PATCH)", sha256: afca1c0374e5c7f7df6e874e41be3f59f6463b2b256f5e2c4e6fef6b24d5de9a }
-    - { path: DESIGN.md, version: unversioned, status: approved, label: "디자인 시스템(수직 간격 토큰·접기 규칙·상호작용 출고 검사 신설)", sha256: 7a4eea086b63c4d61a75ee850843a19e8170fafe91eefd21b21ffe92772db4d5 }
+    - { path: docs/design/prototypes/social-viral-loop-v3-opus5.html, version: 3.0.0, status: draft, label: "[승인 뒤 수정됨] 소셜 바이럴 루프 v3 프로토타입(6차 개정 + D-041 확정 반영 PATCH)", sha256: afca1c0374e5c7f7df6e874e41be3f59f6463b2b256f5e2c4e6fef6b24d5de9a }
+    - { path: DESIGN.md, version: unversioned, status: draft, label: "[승인 뒤 수정됨] 디자인 시스템(수직 간격 토큰·접기 규칙·상호작용 출고 검사 신설)", sha256: 7a4eea086b63c4d61a75ee850843a19e8170fafe91eefd21b21ffe92772db4d5 }
     - { path: docs/design/standard-ux-writing.md, version: unversioned, status: approved, label: "UX 라이팅 말투 규칙", sha256: 06e4ba1007bbb37c552d6c56a4fdfe4abbe86bcc06c9776dc4579b009fe26ece }
     - { path: docs/design/prototypes/social-viral-loop-v2-opus48.html, version: 2.0.0, status: superseded, label: "소셜 바이럴 루프 v2 프로토타입(v3 로 대체됨 2026-10-19)", sha256: cf4a78fe7041c00f8f4336fcbbb3107f2230f404b1f1116840dcaf469bdb9626 }
     - { path: docs/design/prototypes/core-viral-motion-shotgun-v1-opus48.html, version: 1.0.0, status: approved, label: "바이럴 모션 샷건", sha256: a5d87276065b4bd4968ac201f11b259f437aa1dc9b43f4886b5ddf78051122b2 }
     - { path: docs/design/motion-concepts-haenael-ge.html, version: unversioned, status: approved, label: "모션 컨셉", sha256: 42abb59bf55b514f2388f0de8ce935c46bcf56e67a6fac7a3c6bb56aeb442690 }
-    - { path: docs/design/prototypes/screen-inventory-v3.md, version: 3.0.0, status: approved, label: "화면 인벤토리 v3", sha256: a61efc9fdfce3e8643895661706c229f8882dc9ecd1176fcef291e9c085aa267 }
+    - { path: docs/design/prototypes/screen-inventory-v3.md, version: 3.0.0, status: draft, label: "[승인 뒤 수정됨] 화면 인벤토리 v3", sha256: a61efc9fdfce3e8643895661706c229f8882dc9ecd1176fcef291e9c085aa267 }
     - { path: docs/design/prototypes/ui-evidence-friends-invite.txt, version: unversioned, status: approved, label: "친구·초대 화면 실측 증거", sha256: 8e40b2440152cf68f07b5973c0ea0c1eeca1e57f8721aedbedddd50c2b7a91e2 }
     - { path: docs/design/prototypes/ui-evidence-landing-wordmap-i18n.txt, version: unversioned, status: approved, label: "랜딩·워드맵 다국어 실측 증거", sha256: a71a49d17dc4475d30308516a0c2f423bc8285256d288097ac5691e016d227e8 }
   eng-design:
@@ -66,32 +76,43 @@ approved_artifacts:
     - { path: docs/eng-design/architecture-social-viral-loop-web-first-v1.1.0.md, version: 1.1.0, status: superseded, label: "[v1.2.5 로 대체] V2 웹 우선 시스템 구성도(다이어그램 7종)", sha256: b2a7f81a68583886cd39e81b4462f976b020cd0fbb8297e772ca8675cc6bff71 }
     - { path: docs/eng-design/test-plan-social-viral-loop-web-first-v1.1.0.md, version: 1.1.0, status: superseded, label: "[v1.2.5 로 대체] V2 웹 우선 테스트 계획", sha256: 78a945e1061448af7a56356485d2c39f301f06bcb370cd8c60ea39c8f24bc7cd }
   build:
-    - { path: docs/build-log.md, version: unversioned, status: approved, label: "D-049 구현·검증 로그", sha256: 54ed4af2e27aeae26c7d039b18e75654dd984647b4bf2a91ffa68baab84f2620 }
-    - { path: docs/구현현황.md, version: unversioned, status: approved, label: "V2 구현 현황과 미검증 범위", sha256: 1ce212e96bb63a0e90e3b5c4c4e5657cc7129f683e998b6f9feee8ad40795c8b }
+    - { path: docs/build-log.md, version: unversioned, status: draft, label: "[승인 뒤 수정됨] D-049 구현·검증 로그", sha256: 54ed4af2e27aeae26c7d039b18e75654dd984647b4bf2a91ffa68baab84f2620 }
+    - { path: docs/구현현황.md, version: unversioned, status: draft, label: "[승인 뒤 수정됨] V2 구현 현황과 미검증 범위", sha256: 1ce212e96bb63a0e90e3b5c4c4e5657cc7129f683e998b6f9feee8ad40795c8b }
     - { path: docs/design/component-inventory-v1.0.0.md, version: unversioned, status: approved, label: "Storybook 컴포넌트 인벤토리", sha256: a1cd788c8a63056acfab1db6c202533772fad0f77772677e6de067df6d139384 }
     - { path: docs/eng-design/v2-prototype-server-contract-v1.0.0-gpt-codex-20261025-0653.md, version: unversioned, status: approved, label: "프로토타입 구현 서버 계약 보완", sha256: b2505912b09c4b6b4e396fdbc5d87d34f010815c202082e42322c09d0949fe6e }
     - { path: supabase/migrations/20261025010000_v2_prototype_contract_completion.sql, version: unversioned, status: approved, label: "신규 migration, staging 적용·운영 미적용", sha256: 131046072ee84a5306f6578826ff74767e0d1b4e7f2d8b4277a9819b95630999 }
   qa:
-    - { path: docs/qa/v2-staging-qa-v1.0.0-gpt-codex-20261025-0815.md, version: unversioned, status: changes-requested, label: "현재 staging QA, OAuth·PG 미검증으로 승인 보류", sha256: 5c32e855d0e95890effe460ae31904701b876146b51b229ae30dca14a7696658 }
-    - { path: docs/qa/qa-tracker-v2-social-viral-loop.md, version: unversioned, status: changes-requested, label: "현재 기능 QA 추적", sha256: 845eb0acf7e93f5912c622ddd4187d9307046d826450ec7123f0e2df9f695662 }
-    - { path: docs/qa/design-conformance-matrix.md, version: unversioned, status: changes-requested, label: "프로토타입·staging 대조", sha256: d1a5d7d591a752c8e18ce2576639916d930a8950d12a2a58d5ee41d2272f28ad }
-    - { path: docs/qa/cross-browser-matrix.md, version: unversioned, status: changes-requested, label: "Chromium·모바일 검증, 선택 브라우저 미검증", sha256: 6e2ddce27342f2b2cadc7e82a329af3040d07e45eeac46e593fe1de6a2590d55 }
-    - { path: docs/qa/security-report.md, version: unversioned, status: changes-requested, label: "보안 검증과 미검증 범위", sha256: 7edd2b218baf1f1cc87f1bbc6c3bb6e60f11a9a5ac05a3a08679c99037d0d9f3 }
-    - { path: docs/qa/perf-report.md, version: unversioned, status: changes-requested, label: "성능 측정 범위, Web Vitals·부하 미검증", sha256: bd842698a3cb7a27fc477842c2569ed5205320dff716f883e70742601885c092 }
+    # 2026-11-11 14:27 KST qa 승인 핀(독립 검증 6차). 해시 핀 = docs/pipeline/pins/approved-qa-pins.json (artifact commit aaffb94)
+    - { path: docs/qa/qa-tracker.md, version: 2.1.24, status: draft, label: "[승인 뒤 수정됨] W-12 QA 추적(F-9 해소, source ad7dce4)", sha256: c2282e9e41ade2857f1f2b275ae07e3952c062105941f1afef9589f5fb9066d7 }
+    - { path: docs/qa/v2-regression-ad7dce4-v1.0.0-claude-opus-20261111-1430.md, version: 1.0.0, status: approved, label: "누적 회귀 45/45 케이스별(source ad7dce4)", sha256: 6bd4fe0a94290a5cc2fa6724b7fe03518b565e088693ce629438ddf6510f08ba }
+    - { path: docs/qa/design-conformance-matrix.md, version: 2.1.23, status: draft, label: "[승인 뒤 수정됨] 프로토타입·staging 8열 대조 26 일치/0 불일치/0 미확인", sha256: 3c8458a0a7bd91a967dea8c921a9b13dc908100e11cab6972bc7b07a8b32829b }
+    - { path: docs/qa/security-report.md, version: 2.1.1, status: approved, label: "보안 검증(SEC-EXT-01 PASS, SEC-PAY-01 accepted_unverified)", sha256: a44645748c3e017ec7e250258f0b1965fa848c168a3939aade047fa191b5d25a }
+    - { path: docs/qa/cross-browser-matrix.md, version: 2.0.0, status: approved, label: "Chromium·모바일 검증, 선택 브라우저 미검증(회장 지정 없는 선택 항목)", sha256: 6e2ddce27342f2b2cadc7e82a329af3040d07e45eeac46e593fe1de6a2590d55 }
+    - { path: docs/qa/perf-report.md, version: 2.0.0, status: approved, label: "성능 측정 범위, Web Vitals·부하 미검증(회장 지정 없는 선택 항목)", sha256: bd842698a3cb7a27fc477842c2569ed5205320dff716f883e70742601885c092 }
   ship:
-    - { path: RELEASE.md, version: 2.0.0, status: approved, label: "해낼게 2.0.0 릴리스 매니페스트" }
-    - { path: CHANGELOG.md, version: 2.0.0, status: approved, label: "2.0.0 변경 기록" }
+    - { path: RELEASE.md, version: 2.4.7, status: draft, label: "해낼게 2.4.7 릴리스 매니페스트(운영 배포됨, qa 승인 없음)" }
+    - { path: CHANGELOG.md, version: 2.4.7, status: draft, label: "2.4.7 변경 기록" }
 stages:
   plan:       { status: approved, artifacts_ok: true }
   design:     { status: approved, artifacts_ok: true }
   eng-design: { status: approved, artifacts_ok: true }
   build:      { status: approved, artifacts_ok: true }
-  qa:         { status: in-progress, artifacts_ok: false }
-  ship:       { status: todo, artifacts_ok: false }
+  qa:         { status: approved, artifacts_ok: true }
+  ship:       { status: in-progress, artifacts_ok: false }  # 운영은 2.4.7. /approve ship 은 2.1.1 이 마지막
 critic_cycles:
   build:
     - { cycle: 1, critic: code-reviewer, major_findings: 0, resolved: true, chairman_qs: "asked=4 answered=4, D-049로 세 구현 선택과 무료 staging 조건 확정", evidence: docs/build-log.md }
-external_integration_pending: [kakao-oauth, toss-sandbox]
+external_integration_pending: [toss-sandbox]  # 2026-11-11 kakao-oauth 제거: 11-07 실왕복 PASS, a738543..ad7dce4 인증 경로 diff 0
+accepted_unverified:
+  - id: SEC-PAY-01
+    item: "토스 결제 성공 callback"
+    classification: env-blocked  # 토스 테스트 키도 카드사 본인인증 요구(TOSS_CARD_EXTERNAL_AUTH). 우리가 만든 제한 아님
+    blocker: "실카드·실결제 금지(회장 2026-11-08 원문, wiki/거버넌스/요청.md:159)"
+    release_condition: "staging·운영 PAYMENTS_ENABLED=false, cheer-order HTTP 503 payments_disabled (2026-11-11 14:01 KST staging 직접 관찰)"
+    verified_otherwise: "취소·금액 변조 PASS(.goal/runs/w12-f8-8cb7b41/)"
+    reverify: "결제를 켜기 전 sandbox 실카드 승인 1회 왕복 후 재검증. 후속 항목 = 아래 승인 로그 2026-11-11 14:27"
+    recorded_at: "2026-11-11 14:27 KST"
+    approver: "claude independent-verify 20261111-1349"
 latest_controller_verification:
   observed_at: "2026-11-03 01:45 KST"
   source_sha: 28b483f13a46e2af34f41b216410c8149dad88e2
@@ -170,6 +191,31 @@ override_expires: ""
 - 운영 배포·운영 DB 변경·실결제 미실행. 2026-10-14 릴리스 기록은 과거 이력이며 이번 승인 근거가 아니다.
 
 ## 승인 로그 (append-only · 최신순)
+
+2026-12-11 01:00 KST — 상태 정정(승인 아님). 이 파일이 11-08 판에 멈춰 100B 에 옛 상태가 떴다(회장 2026-12-11 00:32). 원인: 이 작업 폴더(session/core-20261015)가 11-07 이후 main 을 합친 적이 없음. 조치: main 7ee754d 를 합쳐 VERSION 2.4.7·release_train 2.4 로 맞춤. 승인 해시와 지금 파일이 다른 핀은 draft 로 내림(재승인 전). 2.4.x 는 /approve qa·ship 을 거치지 않았다.
+
+2026-11-15 16:25 KST — qa APPROVED (재확인) — 독립 검증 14차 PASS, 범위 1f90c0f..a713b7b (2.3.1+fix-cheer-sheet-height, staging source a713b7b health 직접 관찰, 운영은 2.3.0 1f90c0f). 같은 코드를 결제 플래그만 켠 로컬 dev(staging DB)에 띄워 낮은 화면 e2e 1 passed 재현, 390×664·568·844, 360×640, 1280×720, 1440×900 에서 닫기 top≥0·시트 하단<탭 상단·시트 내 스크롤 후 결제 버튼 hit-test=자신·가로 넘침 0, 주문 요청 0. 단위 103/103, staging 회귀 44/45 (실패 QA-TC-SP-02 = 45초 예산 시험결함, 단독 재실행 1 passed). 미검증: iOS Safari 실기기 safe-area·운영 렌더·staging 주소 e2e(결제 플래그 꺼짐). 후속: 닫기 버튼 스크롤 이탈, TC 번호 등록, summarize.mjs SHA 라벨, RELEASE.md qa_gate 갱신. 판정문 .goal/verify-20261115-1625-pass.md, approved_stages 변경 없음(ship 상태 유지), 운영 반영은 회장 원문 뒤.
+
+2026-11-15 02:48 KST — qa APPROVED (재확인) — 독립 검증 PASS, 범위 cd49d84..0d08e31 (2.3.0+chairman-feedback-1114, staging source 53a083d health 직접 관찰, 이후 커밋은 e2e·문서만 web 비e2e diff 0). 직접 관찰(staging, 시험 회원 생성 후 삭제 확인 0건 잔존): 홈 390 돈 응원 3단계 설명 li 3, 시작하기 하단 709<탭 780 / 공개 목표 비회원 로그인 href redirect=%2Fg%2F<slug> / og:title·description·image(1200x630 200) /·/g·/invite 3곳, 초대는 '독립검증님이 해낼게에 초대했어요'+목표 / /my 펜 버튼 1(프로필 편집 44x44), 이름·소개 한 편집창·저장 1·DB 반영 / 사진 버튼 44x44 radius 9999px, 실제 업로드 200 후 profile_image 가 profile-avatars 공개 URL / /me 마감 지난 ACTIVE 목표 D+3 표시 / /api/feedback 200·짧은 입력 400·잘못된 본문 400, whats-new e2e 2/2(분석 동의 거부 포함), 단위 42/42. 카카오: NEXT_PUBLIC_KAKAO_JS_KEY 없으면 loadKakao null → navigator.share → 복사 코드 경로 근거 확인. deploy-env 계약: COVER/PROFILE_PUBLIC_BASE_URL 필수 전환, KAKAO_JS_KEY optional·SLACK_FEEDBACK_WEBHOOK_URL 운영 필수, qa/contracts/deploy-env.contract.json 심링크 120000. supabase·결제·인증 diff 0. 회귀 원본 .goal/runs/v2-2.3.0-regression-53a083d-r2 45/45(expected 45 unexpected 0 flaky 0 재시도 없음, 결제 복원 503 확인). r1 실패 2건 e2e 변경 판정: MY-01 선택자 클래스 개명 추종·두 편집창 겹침 검사를 한 창·저장 1 검사로 대체(의도 보존), VIEWPORT-01 워드맵 380→220 하한은 실측 245 보다 낮은 느슨한 값이나 회장 Q13 요청 변경이고 시작하기 버튼 첫 화면 단언을 추가해 의도 보존, 부당 하향 아님. 모바일 측정기 홈 360·390·412·820·1000 pass. 미검증·후속: 슬랙 채널 육안 수신(웹훅 200 까지만), 운영 환경변수 SLACK_FEEDBACK_WEBHOOK_URL·COVER/PROFILE_PUBLIC_BASE_URL 설정은 배포 전 확인 필수, 시험 아바타 스토리지 객체 1건은 정리 큐 소관, design-spec 워드맵 380~390 수치 갱신 후속, /api/feedback 속도 제한 없음(스팸 위험, 후속), 카카오 SDK 실공유 미검증(키 없음). (artifacts: v2 2.3.0 source 53a083d, 해시 핀 변경 없음) · approver: claude independent-verify 20261115-0248
+
+2026-11-13 03:00 KST — qa APPROVED (재확인) — 독립 검증 12차 PASS, 범위 f2c9ee6..190f7e5 (2.2.1+fix-analytics-host, staging source 190f7e5 health 직접 관찰, 운영은 2.2.0 f2c9ee6). staging 동의 후 GA4·Clarity·Meta 요청 0·script 0, 운영 동의 후 G-3QR2FB5BGC·fbevents·Clarity 로드(요청 route abort, 운영 속성 전송 0). E2E 명시 플래그 haenael_analytics_e2e_intercepted_v1 + 분석 요청 abort 확인, staging analytics-consent·whats-new 5/5. 첫 방문 카드 2.2.0(2.2.1 은 notify:false), 2.2.0 본 사람 0, 2.1.4 본 사람 2.2.0, /updates 2.2.1·2.2.0·2.1.4, 의견 release=2.2.0. VERSION·package.json·RELEASE.md 2.2.1. f2c9ee6 CI 경계 수정은 기준 하향 아님(mutations 51/0 failures, --check OK). supabase diff 0·결제·인증 변경 0. 단위 24/24. 회귀 원본 r5 44/45: 실패 QA-TC-LG-02 는 ERR_NETWORK_CHANGED 시험결함(90초 진단 28.2초 통과), 출고 차단 아님 단 후속 test.setTimeout(90s) 등록 필수, 45/45 표기 금지. 판정문 `.goal/verify-20261113-0300-pass.md` (artifacts: v2 2.2.1 source 190f7e5, 해시 핀 변경 없음) · approver: claude independent-verify 20261113-0300
+
+2026-11-12 23:00 KST — qa APPROVED (재확인) — 독립 검증 11차 PASS, 범위 8f7fd9a..61015de (2.2.0+whats-new-updates, staging source 617b084). 10차 F-1~F-5 전건 해소: F-1 /updates 좋아요·별로 → staging 실제 GA4 collect en=whats_new_feedback ep.rating=like ep.release=2.2.0 관찰, 분석 동의 거부 시 collect 0·gtag 미로드·이메일 문의 링크 표시. F-2 VERSION·web/package.json 2.2.0, RELEASE.md release_tag 2.2.0+whats-new-updates, 2.1.3·2.1.4 번호 유지·태그만 fix- 정정. F-3 회원 user_metadata+localStorage 최신 SemVer 사용(단위 6건 PASS, 로그인 실화면은 미검증). F-4 keep-all computed 카드·/updates 관찰. F-5 카드 닫기→홈 CTA→/onboarding 관찰(390·1440). supabase diff 0. 카드·/updates 하단탭 겹침 0·13px 미만 0·44px 미만 0·넘침 0, 측정기 /·/updates×360·390·1000 6/6 pass. 구글 메타 2·네이버 1, staging robots Disallow:/, sitemap /updates. 회귀 원본 45/45(expected 45 · unexpected 0 · flaky 0), whats-new 전용 2/2 별도 실행, 단언 완화 0. 판정문 `.goal/verify-20261112-2253.md` (artifacts: v2 2.2.0 source 617b084) · approver: claude independent-verify 20261112-2253
+
+2026-11-12 15:09 KST — qa APPROVED (재확인) — 독립 검증 9차 PASS, 범위 585ba55..fb096de. 8차 F-3(성장 소제목 가운데 정렬, staging SMOKE-01 단독 재실행·390/1024/1440 글자 중심=화면 중심·clean frame 같은 폭 대조)·F-4(testcases.md 9 TC·qa-tracker·matrix 가 c67cde4·a74f33b 변경을 판정·증거로 담음) 해소. /privacy 9폭 44px 미만 0, staging robots 전체 차단·운영 분기 단위 시험 PASS·c67cde4 대비 production 반환 동일, 회귀 원본 45/45. staging source a74f33b(health 직접 관찰). 판정문 `.goal/verify-20261112-1445-pass.md` (artifacts: qa-tracker 2.1.32 · design-conformance-matrix 2.1.27 · testcases.md @fb096de · security-report 2.1.1 · cross-browser-matrix 2.0.0 · perf-report 2.0.0, 해시 핀 docs/pipeline/pins/approved-qa-pins.json @fb096de) · approver: claude independent-verify 20261112-1445
+
+- **미검증**: 운영 robots 실응답(운영 배포 전이라 미관찰, ship 직후 1회 curl 확인). 범위 밖 관찰: 동의 배너 '동의하지 않음' 버튼 390px 한 글자 줄바꿈(기존, 별도 과제 권고).
+
+2026-11-11 14:27 KST — qa APPROVED — W-12 독립 검증 6차 PASS. staging source ad7dce4(health 직접 관찰), F-9 해소, 6bed685..ad7dce4 신규 결함 0. 결과 판정문 `.goal/verify-20261111-1349-pass.md` (artifacts: qa-tracker 2.1.24 · regression ad7dce4 1.0.0 · design-conformance-matrix 2.1.23 · security-report 2.1.1 · cross-browser-matrix 2.0.0 · perf-report 2.0.0, 해시 핀 docs/pipeline/pins/approved-qa-pins.json @aaffb94) · approver: claude independent-verify 20261111-1349
+
+- **재검증(검증자 직접 관찰)**: staging health `sourceSha ad7dce4`, `supabaseProjectRef ezzklgotgydwxqebfoys`. staging `cheer-order` HTTP 503 `payments_disabled`(14:01 KST). 운영 health 2.1.2·`9fa18ff`(아래 기록 결손 참조). 회귀 `.goal/runs/w12-regression-ad7dce4/report.json` expected 45·unexpected 0·flaky 0·skipped 0, health 파일 sourceSha ad7dce4, 결제 복구 503.
+- **모바일 크기 실측(하네스 측정기 판정 함수 원문 사용)**: `/onboarding`(목표 없는 회원, 입력 폼 노출) · `/me`(목표 1개) · `/friends` · `/my` · `/g/<slug>` · `/cashout`(신청 폼 노출) · `/wordmap/<id>` · `/admin`(관리자 allowlist fixture) 8경로 × 9폭 = 72회 유효 측정. 13px 미만 0, 본문 토큰 16px, 눌림 커버 100%, 가로 넘침 0, 콘솔 오류 0. 측정기 휴리스틱이 낸 2건은 직접 확인해 결함 아님으로 판정했다: ①`/onboarding` 1×1 `input.sr-only[type=file]`(사진 올리기 버튼이 프로그램으로 여는 숨은 입력, 사용자 누름 대상 아님, 보이는 버튼은 44px 통과) ②`/me` 하단 고정 64px 대 main 여백 40px(스크롤 끝에서 마지막 콘텐츠 하단이 탭바 상단보다 73px 위, 9폭 모두 가림 0). 증거 `.goal/runs/w12-independent-verify-20261111-ad7dce4/observations{,-r2,-r3,-r4}.json`.
+- **시안 대조(390px 나란히)**: onboarding·home·mypage·goalpublic·cashout·mywordmap 6장 `cmp-*-390.png`. 13px·누름 변경이 만든 새 이탈 없음. 온보딩 라벨이 시안처럼 본문급 굵은 글자로 돌아왔다.
+- **kakao-oauth**: `external_integration_pending` 에서 제거. 11-07 실왕복 PASS, `a738543..ad7dce4` 인증 경로 diff 는 `lib/supabase/service.ts`(환전 키 분기) 뿐.
+- **SEC-PAY-01**: frontmatter `accepted_unverified` 기록. 후속 = 결제를 켜기 전 sandbox 실카드 승인 1회 왕복 재검증(PAYMENTS_ENABLED=true 전환 조건).
+- **기록 결손(차단 아님)**: ①qa-tracker v2.1.24 는 "최종 SHA 전체 45건 미실행"이라 적었으나 컨트롤러가 ad7dce4 에서 45/45 를 실행했다(`w12-regression-ad7dce4`). 다음 tracker 판에서 정정 ②`latest_production_deployment` 는 2.1.1(6258513)인데 운영 health 는 2.1.2·9fa18ff ③canonical(`/Users/sj/sj_code_master/haenael-ge`, 다른 브랜치) 사본은 이 승인 미동기화 ④회귀 summary.md 제목이 `16e483d` 로 낡음(본문·health 는 ad7dce4) ⑤이 머신에서 별칭 주소가 반복 호출 시 Vercel 보안 검문 403 을 낸다. immutable 주소로 측정을 마쳤다.
+- **운영 반영은 이 승인과 별개다.** 회장 원문("해낼게 운영 올려" 류) 뒤에만 한다.
+- **정합 훅 경고(위조하지 않음)**: `pipeline-state-coherence.sh` 가 order 첫 칸 `discovery` 승인 부재를 '승인 구멍'으로 표시한다. 이 라인은 plan(2026-10-13 core 이관)부터 시작했고 discovery 승인 기록이 실제로 없다. 기록을 지어 넣지 않고 그대로 둔다. stage-gate 배포 판정(qa 포함 여부·approver 줄)에는 영향 없다. 해소는 하네스 쪽 '라인 시작 단계' 표기 도입이 필요하다.
 
 ### 2026-10-25 13:23 KST · build 재검증 승인, qa 진입. QA·ship 미승인
 

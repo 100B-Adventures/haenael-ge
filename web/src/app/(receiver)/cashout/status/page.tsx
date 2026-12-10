@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ChevronLeft } from "lucide-react";
 import {
   type CashoutRecord,
   cashoutBankName,
@@ -95,7 +96,7 @@ export default async function CashoutStatusPage() {
         <ReceiverTopBar variant="detail" />
         <div className="rounded-md border border-border bg-card p-6 text-center">
           <h1 className="text-xl font-black text-foreground">{PRODUCT_COPY.TEXT_003}</h1>
-          <p className="mt-2 text-xs text-muted-foreground">{PRODUCT_COPY.TEXT_004}{minCashoutClover}{PRODUCT_COPY.TEXT_005}</p>
+          <p className="mt-2 text-[length:var(--text-meta-micro)]! text-muted-foreground">{PRODUCT_COPY.TEXT_004}{minCashoutClover}{PRODUCT_COPY.TEXT_005}</p>
           <Link
             href="/cashout"
             className="mt-5 block rounded-md bg-primary py-3 text-[13px] font-extrabold text-primary-foreground"
@@ -135,8 +136,8 @@ export default async function CashoutStatusPage() {
           body: cashout.processing_note ?? "계좌 정보를 다시 확인해 주세요.",
         }
       : {
-          box: "border-amber-line bg-amber-soft",
-          title: "text-amber-ink",
+          box: "border-primary/30 bg-accent",
+          title: "text-accent-foreground",
           heading: checking ? "계좌를 확인하고 있어요" : "신청이 접수됐어요",
           body: checking
             ? "담당자가 입금 계좌를 확인 중이에요."
@@ -145,74 +146,70 @@ export default async function CashoutStatusPage() {
 
   return (
     <ReceiverPageShell testId="cashout-status-page">
-      <ReceiverTopBar variant="detail" />
-      <h1 className="receiver-page-title mt-2 sm:text-[length:var(--text-page-title-desktop)]!">{PRODUCT_COPY.TEXT_007}</h1>
-      <p className="mt-1 text-[length:var(--text-label-small)]! text-[var(--muted-color)]">
-        {dateTime.format(new Date(cashout.requested_at))}{PRODUCT_COPY.TEXT_008}{cashout.id}
-      </p>
+      <header className="social-detail-head">
+        <Link href="/me" aria-label="홈으로 돌아가기"><ChevronLeft aria-hidden="true" /></Link>
+        <strong>{PRODUCT_COPY.TEXT_007}</strong>
+        <span aria-hidden="true" />
+      </header>
 
-      <div className="mt-6 grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
+      <div className="mx-auto grid w-full max-w-xl gap-4">
         <section>
           <div
-            className={`rounded-[14px] border p-4 ${banner.box}`}
+            className={`social-cash-status-hero rounded-[14px] border p-4 ${banner.box}`}
             role="status"
           >
+            <span className="social-cash-status-clover" aria-hidden="true">🍀</span>
             <h2 className={`text-[15px] font-extrabold ${banner.title}`}>
               {banner.heading}
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            <p className="mt-1 text-[length:var(--text-meta-micro)]! leading-relaxed text-muted-foreground">
               {banner.body}
             </p>
+            {!isPaid && !isRejected && (
+              <p className="mt-3 text-[length:var(--text-meta-micro)]! leading-relaxed text-foreground" data-testid="cashout-hero-payment">
+                {cashoutBankName(cashout.bank_code)} {cashout.account_masked} ({cashout.account_holder})<br />
+                <strong className="text-lg text-accent-foreground">{formatCashoutKrw(cashout.net_krw)}</strong>
+                {!isPaid && "을 1~3영업일 안에 보내드릴게요."}
+              </p>
+            )}
           </div>
 
-          <div className="mt-3 rounded-md border border-border bg-card p-4">
-            <ol className="grid grid-cols-3 gap-2 text-center text-[11px] font-bold">
-              <li className="text-accent-foreground">
-                <span className="mx-auto mb-2 flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground">
+          <div className="social-cash-status-steps mt-4">
+            <ol className="grid gap-0 text-[13px] font-bold" data-testid="cashout-vertical-steps">
+              <li className="relative flex gap-3 pb-5 text-accent-foreground after:absolute after:left-[13px] after:top-7 after:h-[calc(100%-1.75rem)] after:w-px after:bg-border">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
                   1
-                </span>{PRODUCT_COPY.TEXT_009}<p className="mt-1 font-normal text-muted-foreground">
+                </span><div>신청 접수<p className="mt-1 font-normal text-muted-foreground">
                   {formatStepDateTime(cashout.requested_at)}
-                </p>
+                </p></div>
               </li>
               <li
-                className={
-                  isRejected
-                    ? "text-accent-foreground"
-                    : cashout.status === "REQUESTED"
-                      ? "text-amber-ink"
-                      : "text-accent-foreground"
-                }
+                className={`relative flex gap-3 pb-5 after:absolute after:left-[13px] after:top-7 after:h-[calc(100%-1.75rem)] after:w-px after:bg-border ${isRejected ? "text-accent-foreground" : cashout.status === "REQUESTED" ? "text-amber-ink" : "text-accent-foreground"}`}
               >
                 <span
-                  className={`mx-auto mb-2 flex size-7 items-center justify-center rounded-full ${cashout.status === "REQUESTED" ? "border-2 border-amber bg-card" : "bg-primary text-primary-foreground"}`}
+                  className={`flex size-7 shrink-0 items-center justify-center rounded-full ${cashout.status === "REQUESTED" ? "border-2 border-amber bg-card" : "bg-primary text-primary-foreground"}`}
                 >
                   2
-                </span>{PRODUCT_COPY.TEXT_010}<p className="mt-1 font-normal text-muted-foreground">
+                </span><div>지급 준비 중<p className="mt-1 font-normal text-muted-foreground">
                   {cashout.status === "REQUESTED" ? PRODUCT_COPY.TEXT_011 : PRODUCT_COPY.TEXT_012}
-                </p>
+                </p></div>
               </li>
               <li
-                className={
-                  isRejected
-                    ? "text-danger-ink"
-                    : isPaid
-                      ? "text-accent-foreground"
-                      : "text-[var(--muted-color)]"
-                }
+                className={`flex gap-3 ${isRejected ? "text-danger-ink" : isPaid ? "text-accent-foreground" : "text-[var(--muted-color)]"}`}
               >
                 <span
-                  className={`mx-auto mb-2 flex size-7 items-center justify-center rounded-full ${isRejected ? "bg-destructive text-primary-foreground" : isPaid ? "bg-primary text-primary-foreground" : "border border-border bg-muted"}`}
+                  className={`flex size-7 shrink-0 items-center justify-center rounded-full ${isRejected ? "bg-destructive text-primary-foreground" : isPaid ? "bg-primary text-primary-foreground" : "border border-border bg-muted"}`}
                 >
                   3
                 </span>
-                {isRejected ? PRODUCT_COPY.TEXT_013 : PRODUCT_COPY.TEXT_014}
+                <div>{isRejected ? PRODUCT_COPY.TEXT_013 : "지급 완료"}
                 <p className="mt-1 font-normal text-muted-foreground">
                   {cashout.paid_at
                     ? formatStepDateTime(cashout.paid_at)
                     : cashout.rejected_at
                       ? formatStepDateTime(cashout.rejected_at)
                       : PRODUCT_COPY.TEXT_015}
-                </p>
+                </p></div>
               </li>
             </ol>
             {cashout.status === "REQUESTED" && (
@@ -270,7 +267,7 @@ export default async function CashoutStatusPage() {
                   두 줄 라벨을 /me와 같은 SplitBalanceCard로 그린다(부품 이원화 금지). */}
             {balanceLoadFailed ? (
               <p
-                className="text-xs text-danger-ink"
+                className="text-[length:var(--text-meta-micro)]! text-danger-ink"
                 data-testid="status-balance-error"
               >{PRODUCT_COPY.TEXT_025}</p>
             ) : (
@@ -288,14 +285,14 @@ export default async function CashoutStatusPage() {
                       사실을 또 말하면 중복이다. REJECTED/PAID 분기는 잠김이 0이라 부품 노트가 사라지므로
                       중복이 아니어서 그대로 둔다. */}
                 {cashout.status === "REQUESTED" ? null : isRejected ? (
-                  <p className="mt-3 text-[11px] leading-relaxed text-accent-foreground">{PRODUCT_COPY.TEXT_026}{cashout.clover_amount}{PRODUCT_COPY.TEXT_027}</p>
+                  <p className="mt-3 text-[length:var(--text-meta-micro)]! leading-relaxed text-accent-foreground">{PRODUCT_COPY.TEXT_026}{cashout.clover_amount}{PRODUCT_COPY.TEXT_027}</p>
                 ) : (
-                  <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">{PRODUCT_COPY.TEXT_028}{cashout.clover_amount}{PRODUCT_COPY.TEXT_029}</p>
+                  <p className="mt-3 text-[length:var(--text-meta-micro)]! leading-relaxed text-muted-foreground">{PRODUCT_COPY.TEXT_028}{cashout.clover_amount}{PRODUCT_COPY.TEXT_029}</p>
                 )}
               </>
             )}
           </div>
-          <div className="mt-3 rounded-sm bg-muted p-3 text-[11px] leading-relaxed text-muted-foreground">{PRODUCT_COPY.TEXT_030}{cashout.id}{PRODUCT_COPY.TEXT_031}</div>
+          <div className="mt-3 rounded-sm bg-muted p-3 text-[length:var(--text-meta-micro)]! leading-relaxed text-muted-foreground">{PRODUCT_COPY.TEXT_030}{cashout.id}{PRODUCT_COPY.TEXT_031}</div>
           {cashout.status === "REQUESTED" ? (
             <button
               type="button"

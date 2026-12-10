@@ -8,7 +8,10 @@ import {
 } from "@/components/receiver/ReceiverShell";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { asFriendGoalDetail, asFriendGoals } from "@/lib/social/contracts";
-import { resolveFriendDetailCover } from "@/lib/social/server";
+import {
+  resolveFriendCheerHistory,
+  resolveFriendDetailCover,
+} from "@/lib/social/server";
 import { PRODUCT_COPY } from "@/lib/copy/generated/app-receiver-friends-friendid-page";
 
 export const dynamic = "force-dynamic";
@@ -37,8 +40,12 @@ export default async function FriendDetailPage(
   );
   if (!friend) notFound();
   let detail;
+  let cheerHistory;
   try {
-    detail = await resolveFriendDetailCover(parsed, user.id, friendId);
+    [detail, cheerHistory] = await Promise.all([
+      resolveFriendDetailCover(parsed, user.id, friendId),
+      resolveFriendCheerHistory(user.id, friendId),
+    ]);
   } catch (coverError) {
     if (
       coverError instanceof Error &&
@@ -57,10 +64,15 @@ export default async function FriendDetailPage(
         friendId={friendId}
         nickname={friend.nickname}
         profileImage={friend.profile_image}
+        bio={friend.bio}
         relationshipDirection={friend.relationship_direction}
         recentMessage={friend.recent_message}
+        recentMessageGoalId={friend.recent_message_goal_id}
+        recentMessageGoalTitle={friend.recent_message_goal_title}
+        recentMessageDirection={friend.recent_message_direction}
         detail={detail}
         friendGoals={friend.goals}
+        cheerHistory={cheerHistory}
       />
       <BackHomeLink label={PRODUCT_COPY.TEXT_003} href="/friends" />
     </ReceiverPageShell>

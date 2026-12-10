@@ -1,15 +1,16 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ChevronLeft } from "lucide-react";
 import {
   CASHOUT_STATUS_LABELS,
   type CashoutRecord,
   cashoutBankName,
+  formatCashoutDate,
   formatCashoutKrw,
 } from "@/lib/cashout";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
   ReceiverPageShell,
-  ReceiverTopBar,
 } from "@/components/receiver/ReceiverShell";
 import { PRODUCT_COPY } from "@/lib/copy/generated/app-receiver-cashout-history-page";
 
@@ -34,25 +35,28 @@ export default async function CashoutHistoryPage() {
   ).length;
 
   return (
-    <ReceiverPageShell testId="cashout-history-page">
-      <ReceiverTopBar variant="detail" />
-      <h1 className="receiver-page-title mt-2 sm:text-[length:var(--text-page-title-desktop)]!">{PRODUCT_COPY.TEXT_001}</h1>
+    <ReceiverPageShell testId="cashout-history-page" bottomSafe>
+      <header className="social-detail-head">
+        <Link href="/my" aria-label="마이페이지로 돌아가기"><ChevronLeft aria-hidden="true" /></Link>
+        <strong>{PRODUCT_COPY.TEXT_001}</strong>
+        <span aria-hidden="true" />
+      </header>
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-md border border-border bg-card p-4">
-          <p className="text-[11px] text-[var(--muted-color)]">{PRODUCT_COPY.TEXT_002}</p>
-          <p className="mt-1 text-xl font-extrabold text-accent-foreground">
+      <div className="grid grid-cols-3 gap-2" data-testid="cashout-history-summary">
+        <div className="rounded-md border border-border bg-card p-3 text-left">
+          <p className="whitespace-nowrap text-[length:var(--text-meta-micro)]! text-[var(--muted-color)]">누적 입금</p>
+          <p className="mt-1 text-base font-extrabold text-accent-foreground sm:text-xl">
             {formatCashoutKrw(paidTotal)}
           </p>
         </div>
-        <div className="rounded-md border border-border bg-card p-4">
-          <p className="text-[11px] text-[var(--muted-color)]">{PRODUCT_COPY.TEXT_003}</p>
-          <p className="mt-1 text-xl font-extrabold text-accent-foreground">
+        <div className="rounded-md border border-border bg-card p-3 text-left">
+          <p className="text-[length:var(--text-meta-micro)]! text-[var(--muted-color)]">{PRODUCT_COPY.TEXT_003}</p>
+          <p className="mt-1 text-base font-extrabold text-accent-foreground sm:text-xl">
             {paid.length}{PRODUCT_COPY.TEXT_004}</p>
         </div>
-        <div className="rounded-md border border-border bg-card p-4">
-          <p className="text-[11px] text-[var(--muted-color)]">{PRODUCT_COPY.TEXT_005}</p>
-          <p className="mt-1 text-xl font-extrabold text-amber-ink">
+        <div className="rounded-md border border-border bg-card p-3 text-left">
+          <p className="text-[length:var(--text-meta-micro)]! text-[var(--muted-color)]">{PRODUCT_COPY.TEXT_005}</p>
+          <p className="mt-1 text-base font-extrabold text-amber-ink sm:text-xl">
             {pendingCount}{PRODUCT_COPY.TEXT_006}</p>
         </div>
       </div>
@@ -82,13 +86,13 @@ export default async function CashoutHistoryPage() {
             >
               <div>
                 <p className="text-[length:var(--text-meta-micro)]! text-[var(--muted-color)]">
-                  {new Date(item.requested_at).toLocaleDateString("ko-KR")} · #
+                  {formatCashoutDate(item.requested_at)} · #
                   {item.id}
                 </p>
                 <p className="mt-1 text-sm font-bold text-foreground">
                   {formatCashoutKrw(item.net_krw)}
                 </p>
-                <p className="mt-1 text-[11px] text-muted-foreground">
+                <p className="mt-1 text-[length:var(--text-meta-micro)]! text-muted-foreground">
                   {item.status === "REJECTED"
                     ? (item.processing_note ?? PRODUCT_COPY.TEXT_011)
                     : `${cashoutBankName(item.bank_code)} ${item.account_masked}`}
@@ -97,7 +101,11 @@ export default async function CashoutHistoryPage() {
               <span
                 className={`rounded-full px-2.5 py-1 text-[length:var(--text-meta-micro)]! font-extrabold ${item.status === "REQUESTED" ? "bg-amber-soft text-amber-ink" : item.status === "REJECTED" ? "bg-danger-soft text-danger-ink" : "bg-accent text-accent-foreground"}`}
               >
-                {CASHOUT_STATUS_LABELS[item.status]}
+                {item.status === "REQUESTED"
+                  ? "확인중"
+                  : item.status === "PAID"
+                    ? "입금완료"
+                    : CASHOUT_STATUS_LABELS[item.status]}
                 {item.status === "REQUESTED" ? " ›" : ""}
               </span>
             </Link>
@@ -105,7 +113,7 @@ export default async function CashoutHistoryPage() {
         )}
       </section>
 
-      <div className="mt-4 rounded-sm bg-muted p-3 text-[11px] leading-relaxed text-muted-foreground">{PRODUCT_COPY.TEXT_012}</div>
+      <div className="mt-4 rounded-sm bg-muted p-3 text-[length:var(--text-meta-micro)]! leading-relaxed text-muted-foreground">{PRODUCT_COPY.TEXT_012}</div>
       <div className="mt-5 flex gap-2">
         <Link
           href="/cashout"

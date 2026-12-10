@@ -8,10 +8,18 @@
 //  idle → filling (사용자 입력) → login-required (미인증) → saving (DB insert) → done (SlinkCard)
 //  로그인 후 복귀: 마운트 시 user 있고 draft 있으면 → auto-save
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import type { User } from "@supabase/supabase-js";
+import { Check } from "lucide-react";
 import { LoginSheet } from "@/components/auth";
 import { ShareLinkCard } from "@/components/goal/ShareLinkCard";
+import { GoalCover } from "@/components/social/GoalCover";
+import { GoalCoverUploadEditor } from "@/components/social/GoalCoverUploadEditor";
+import {
+  automaticGoalCoverKey,
+  GOAL_COVER_PRESETS,
+  type GoalCoverPresetKey,
+} from "@/components/social/goal-cover-presets";
 import {
   saveDraft,
   loadDraft,
@@ -21,8 +29,13 @@ import {
   clearPendingSlug,
   saveSaveIntent,
   hasSaveIntent,
+  consumeSaveIntent,
   clearSaveIntent,
+  saveDraftCoverFile,
+  loadDraftCoverFile,
+  clearDraftCoverFile,
 } from "@/lib/utils/draft";
+import { uploadGoalCoverFile } from "@/lib/goal-cover/upload";
 import { createClient } from "@/lib/supabase/client";
 import { trackEvent } from "@/lib/analytics";
 import { PRODUCT_COPY } from "@/lib/copy/generated/components-receiver-onboardinggoalform";
@@ -36,6 +49,42 @@ interface FormValues {
   title: string;
   reason: string;
   due_date: string;
+  visibility: GoalVisibility;
+}
+
+type GoalVisibility = "PUBLIC" | "FRIENDS" | "PRIVATE";
+
+const VISIBILITY_OPTIONS: ReadonlyArray<{
+  value: GoalVisibility;
+  label: string;
+  help: string;
+}> = [
+  {
+    value: "PUBLIC",
+    label: "전체 공개",
+    help: "공유 링크를 가진 누구나 보고, 친구에게 새 목표 알림이 가요.",
+  },
+  {
+    value: "FRIENDS",
+    label: "친구 공개",
+    help: "친구만 볼 수 있고, 친구에게 새 목표 알림이 가요.",
+  },
+  {
+    value: "PRIVATE",
+    label: "비공개",
+    help: "나만 볼 수 있고, 친구에게 알리지 않아요.",
+  },
+];
+
+type SaveGoalResult =
+  | { slug: string; coverUploadWarning?: string }
+  | { error: string }
+  | { goalLimitReached: true };
+
+const COVER_KEYS = new Set<string>(GOAL_COVER_PRESETS.map((preset) => preset.key));
+
+function coverKeyOrNull(value: string | null | undefined): GoalCoverPresetKey | null {
+  return value && COVER_KEYS.has(value) ? value as GoalCoverPresetKey : null;
 }
 
 // ─── 유효성 검사 ──────────────────────────────────────────────────────────────
@@ -78,9 +127,10 @@ function defaultDueDate(): string {
 
 async function saveGoalToDB(
   values: FormValues,
-): Promise<{ slug: string } | { error: string } | { goalLimitReached: true }> {
+  coverPresetKey: GoalCoverPresetKey | null,
+  coverFile: File | null,
+): Promise<SaveGoalResult> {
   const supabase = createClient();
-
   const { data, error } = await supabase.rpc("create_goal", {
     p_title: values.title.trim(),
     // DB가 NULLIF(btrim(p_reason), '')로 빈 문자열을 NULL로 정규화한다.
@@ -88,6 +138,8 @@ async function saveGoalToDB(
     // GoalEditSheet(update_goal)와 동일하게 빈 문자열로 맞춘다.
     p_reason: values.reason.trim() || "",
     p_due_date: values.due_date,
+    p_cover_preset_key: coverPresetKey,
+    p_visibility: values.visibility,
   });
 
   if (error) {
@@ -104,6 +156,52 @@ async function saveGoalToDB(
     console.error("[OnboardingGoalForm] create_goal returned no slug:", data);
     return { error: "목표 생성에 실패했습니다." };
   }
+
+  void fetch("/api/notifications/welcome-cheer", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ goalSlug: row.slug }),
+    keepalive: true,
+  }).then((response) => {
+    if (!response.ok) {
+      console.error("[OnboardingGoalForm] welcome notification request failed", {
+        status: response.status,
+      });
+    }
+  }).catch((notificationError) => {
+    console.error(
+      "[OnboardingGoalForm] welcome notification request threw",
+      notificationError,
+    );
+  });
+
+  if (!coverFile) return { slug: row.slug };
+
+  const { data: createdGoal, error: goalLookupError } = await supabase
+    .from("goal")
+    .select("id")
+    .eq("slug", row.slug)
+    .single();
+  if (goalLookupError || !createdGoal?.id) {
+    console.error("[OnboardingGoalForm] created goal lookup failed", goalLookupError);
+    return {
+      slug: row.slug,
+      coverUploadWarning: "목표는 저장됐지만 사진 업로드를 시작하지 못했어요. 목표 관리에서 다시 올려 주세요.",
+    };
+  }
+
+  const uploadResult = await uploadGoalCoverFile(
+    supabase,
+    createdGoal.id,
+    coverFile,
+  );
+  if (!uploadResult.ok) {
+    console.error("[OnboardingGoalForm] cover upload failed", uploadResult);
+    return {
+      slug: row.slug,
+      coverUploadWarning: "목표는 저장됐지만 사진 검수를 마치지 못했어요. 목표 관리에서 다시 올려 주세요.",
+    };
+  }
   return { slug: row.slug };
 }
 
@@ -115,6 +213,7 @@ export function OnboardingGoalForm({ initialUser }: OnboardingGoalFormProps) {
     title: "",
     reason: "",
     due_date: defaultDueDate(),
+    visibility: "PUBLIC",
   });
   const [errors, setErrors] = useState<
     Partial<Record<keyof FormValues, string>>
@@ -123,7 +222,65 @@ export function OnboardingGoalForm({ initialUser }: OnboardingGoalFormProps) {
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedSlug, setSavedSlug] = useState<string | null>(null);
-  const [autoSaveDone, setAutoSaveDone] = useState(false);
+  const autoSaveStartedRef = useRef(false);
+  const [coverPreset, setCoverPreset] = useState<GoalCoverPresetKey | null>(null);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
+  const [coverError, setCoverError] = useState<string | null>(null);
+  const [coverUploadWarning, setCoverUploadWarning] = useState<string | null>(null);
+  const effectiveCoverPreset = coverPreset ?? automaticGoalCoverKey(values.title);
+
+  useEffect(() => () => {
+    if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
+  }, [coverPreviewUrl]);
+
+  const commitPendingDraft = useCallback(async (authenticatedUser: User | null) => {
+    if (
+      !authenticatedUser ||
+      autoSaveStartedRef.current ||
+      !hasSaveIntent()
+    ) return;
+
+    const draft = loadDraft();
+    if (!draft) return;
+
+    // 탭 간 Web Lock 안에서 localStorage 의도를 먼저 소비한다. 저장이 시작된
+    // 뒤 다른 탭이 같은 draft를 읽어 두 번째 목표를 만드는 경로를 닫는다.
+    const claimedIntent = await consumeSaveIntent();
+    if (!claimedIntent) return;
+
+    // INITIAL_SESSION, SIGNED_IN, focus, visibilitychange가 연달아 와도 동일한
+    // 저장 의도는 한 번만 소비한다.
+    autoSaveStartedRef.current = true;
+    setIsSaving(true);
+    setSaveError(null);
+    const restoredCoverFile = await loadDraftCoverFile().catch(() => null);
+    const result = await saveGoalToDB(
+      {
+        title: draft.title,
+        reason: draft.reason ?? "",
+        due_date: draft.due_date || defaultDueDate(),
+        visibility: draft.visibility ?? "PUBLIC",
+      },
+      coverKeyOrNull(draft.cover_preset_key),
+      restoredCoverFile,
+    );
+    setIsSaving(false);
+    if ("goalLimitReached" in result) {
+      setSaveError(
+        "진행 중인 목표가 이미 3개예요. 하나를 마무리한 뒤 새로 만들어 주세요.",
+      );
+    } else if ("error" in result) {
+      setSaveError("저장 중 오류가 발생했어요. 다시 시도해 주세요.");
+    } else {
+      clearDraft();
+      await clearDraftCoverFile().catch(() => undefined);
+      savePendingSlug(result.slug);
+      setCoverUploadWarning(result.coverUploadWarning ?? null);
+      setSavedSlug(result.slug);
+      trackEvent("goal_created", { source: "oauth_return" });
+    }
+  }, []);
 
   // ── 마운트: draft 복원 + 로그인 후 자동저장 ─────────────────────────────────
   useEffect(() => {
@@ -136,59 +293,76 @@ export function OnboardingGoalForm({ initialUser }: OnboardingGoalFormProps) {
     }
 
     const draft = loadDraft();
-    if (draft) {
+    void (async () => {
+      const restoredCoverFile = await loadDraftCoverFile().catch(() => null);
+      if (restoredCoverFile) {
+        setCoverFile(restoredCoverFile);
+        setCoverPreviewUrl(URL.createObjectURL(restoredCoverFile));
+      }
+      if (!draft) return;
+      const restoredPreset = coverKeyOrNull(draft.cover_preset_key);
+      setCoverPreset(restoredPreset);
       setValues({
         title: draft.title,
         reason: draft.reason ?? "",
         due_date: draft.due_date || defaultDueDate(),
+        visibility: draft.visibility ?? "PUBLIC",
       });
 
-      // 링크는 로그인 이후에만 발급(회장 2026-07-19): 세션(user)만으로는 자동
-      // 커밋하지 않는다 — "저장하고 내 링크 받기" 버튼을 실제로 눌렀던 draft
-      // (hasSaveIntent)만, 로그인 후 복귀 시 1회 자동 커밋한다.
-      if (user && !autoSaveDone && hasSaveIntent()) {
-        setAutoSaveDone(true);
-        setIsSaving(true);
-        saveGoalToDB({
-          title: draft.title,
-          reason: draft.reason ?? "",
-          due_date: draft.due_date || defaultDueDate(),
-        }).then((result) => {
-          setIsSaving(false);
-          clearSaveIntent();
-          if ("goalLimitReached" in result) {
-            // 상한 도달(설계 §4.6): 쓴 글을 날리지 않는다 — draft를 지우지 않고
-            // 폼으로 돌아가 안내만 한다.
-            setSaveError(
-              "진행 중인 목표가 이미 3개예요. 하나를 마무리한 뒤 새로 만들어 주세요.",
-            );
-          } else if ("error" in result) {
-            setSaveError("저장 중 오류가 발생했어요. 다시 시도해 주세요.");
-          } else {
-            clearDraft();
-            savePendingSlug(result.slug);
-            setSavedSlug(result.slug);
-            trackEvent("goal_created", { source: "oauth_return" });
-          }
-        });
-      }
-    }
-    // user 상태 변화도 감지 (Supabase 세션 변화)
+      // 링크는 로그인 이후에만 발급(회장 2026-07-19): 저장 의도가 있는
+      // draft만 OAuth 복귀 뒤 한 번 저장한다.
+      await commitPendingDraft(initialUser);
+    })();
+
+  }, [commitPendingDraft, initialUser]);
+
+  // 다른 탭·외부 브라우저에서 로그인한 뒤 돌아오는 경로도 세션을 다시 읽는다.
+  useEffect(() => {
     const supabase = createClient();
+    let active = true;
+
+    const applyAuthenticatedUser = (nextUser: User | null) => {
+      if (!active) return;
+      setUser(nextUser);
+      void commitPendingDraft(nextUser);
+    };
+
+    const refreshUser = async () => {
+      const { data, error } = await supabase.auth.getUser();
+      if (!active || error) return;
+      applyAuthenticatedUser(data.user);
+    };
+
     const { data: authListener } = supabase.auth.onAuthStateChange(
       (event, session) => {
-        if (session?.user && event === "SIGNED_IN") {
-          setUser(session.user);
+        if (
+          event === "INITIAL_SESSION" ||
+          event === "SIGNED_IN" ||
+          event === "TOKEN_REFRESHED"
+        ) {
+          applyAuthenticatedUser(session?.user ?? null);
         }
       },
     );
-    return () => authListener.subscription.unsubscribe();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const handleFocus = () => void refreshUser();
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") void refreshUser();
+    };
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleVisibility);
+    void refreshUser();
+
+    return () => {
+      active = false;
+      authListener.subscription.unsubscribe();
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [commitPendingDraft]);
 
   // ── 입력 처리 ────────────────────────────────────────────────────────────────
   const handleChange = useCallback(
-    (field: keyof FormValues, value: string) => {
+    <K extends keyof FormValues,>(field: K, value: FormValues[K]) => {
       setValues((prev) => {
         const next = { ...prev, [field]: value };
         // 실시간 draft 저장
@@ -196,6 +370,8 @@ export function OnboardingGoalForm({ initialUser }: OnboardingGoalFormProps) {
           title: next.title,
           reason: next.reason,
           due_date: next.due_date,
+          cover_preset_key: coverPreset ?? undefined,
+          visibility: next.visibility,
         });
         return next;
       });
@@ -204,8 +380,35 @@ export function OnboardingGoalForm({ initialUser }: OnboardingGoalFormProps) {
         setErrors((prev) => ({ ...prev, [field]: undefined }));
       }
     },
-    [errors],
+    [coverPreset, errors],
   );
+
+  const selectCoverPreset = (preset: GoalCoverPresetKey) => {
+    setCoverPreset(preset);
+    setCoverFile(null);
+    if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
+    setCoverPreviewUrl(null);
+    setCoverError(null);
+    void clearDraftCoverFile().catch(() => undefined);
+    saveDraft({
+      title: values.title,
+      reason: values.reason,
+      due_date: values.due_date,
+      cover_preset_key: preset,
+      visibility: values.visibility,
+    });
+  };
+
+  const prepareCoverFile = (file: File) => {
+    setCoverError(null);
+    setCoverPreset(null);
+    setCoverFile(file);
+    if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
+    setCoverPreviewUrl(URL.createObjectURL(file));
+    void saveDraftCoverFile(file).catch(() => {
+      setCoverError("사진을 임시 보관하지 못했어요. 다시 선택해 주세요.");
+    });
+  };
 
   // ── 저장 버튼 ────────────────────────────────────────────────────────────────
   const handleSubmit = async () => {
@@ -223,6 +426,8 @@ export function OnboardingGoalForm({ initialUser }: OnboardingGoalFormProps) {
         title: values.title,
         reason: values.reason,
         due_date: values.due_date,
+        cover_preset_key: coverPreset ?? undefined,
+        visibility: values.visibility,
       });
       setShowLoginSheet(true);
       return;
@@ -231,7 +436,7 @@ export function OnboardingGoalForm({ initialUser }: OnboardingGoalFormProps) {
     // 인증 상태 → 버튼 클릭 = 명시적 저장 의도. 즉시 DB 저장(정상 플로우).
     setIsSaving(true);
     setSaveError(null);
-    const result = await saveGoalToDB(values);
+    const result = await saveGoalToDB(values, coverPreset, coverFile);
     setIsSaving(false);
 
     if ("goalLimitReached" in result) {
@@ -244,6 +449,8 @@ export function OnboardingGoalForm({ initialUser }: OnboardingGoalFormProps) {
     } else {
       clearDraft();
       clearSaveIntent();
+      await clearDraftCoverFile().catch(() => undefined);
+      setCoverUploadWarning(result.coverUploadWarning ?? null);
       setSavedSlug(result.slug);
       trackEvent("goal_created", { source: "onboarding" });
     }
@@ -254,6 +461,11 @@ export function OnboardingGoalForm({ initialUser }: OnboardingGoalFormProps) {
     return (
       <div className="w-full max-w-sm mx-auto px-[22px] py-10">
         <ShareLinkCard slug={savedSlug} goalTitle={values.title || PRODUCT_COPY.TEXT_001} />
+        {coverUploadWarning && (
+          <p className="mt-3 rounded-md bg-amber-soft p-3 text-sm text-amber-ink" role="status">
+            {coverUploadWarning}
+          </p>
+        )}
       </div>
     );
   }
@@ -278,7 +490,7 @@ export function OnboardingGoalForm({ initialUser }: OnboardingGoalFormProps) {
   return (
     <>
       <div
-        className="w-full max-w-sm mx-auto px-[22px] py-10 flex flex-col gap-6"
+        className="w-full max-w-sm mx-auto px-[22px] py-6 flex flex-col gap-4"
         data-testid="onboarding-form"
       >
         {/* 헤더 */}
@@ -291,14 +503,21 @@ export function OnboardingGoalForm({ initialUser }: OnboardingGoalFormProps) {
           <p className="text-[13px] mt-0.5 [color:var(--muted-foreground)]!">{PRODUCT_COPY.TEXT_005}</p>
         </div>
 
+        <div className="grid gap-2" aria-label="온보딩 진행 3단계" data-testid="onboarding-progress">
+          <div className="flex items-center justify-between text-[length:var(--text-meta-micro)]! font-bold text-muted-foreground">
+            <span>목표 작성</span><span>3 중 2</span>
+          </div>
+          <progress className="w-full" max="3" value="2">3 중 2</progress>
+        </div>
+
         {/* 목표 입력 */}
         <div className="flex flex-col gap-1.5">
           <label
             htmlFor="goal-title"
-            className="text-[11px] font-bold tracking-wider uppercase [color:var(--muted-foreground)]!"
+            className="flex min-h-11 items-center text-[length:var(--text-body)]! font-bold transition-opacity active:opacity-80 [color:var(--foreground)]!"
           >{PRODUCT_COPY.TEXT_006}</label>
           <div
-            className="flex items-center rounded-[12px] px-4 py-3 gap-2 [background-color:var(--card)]!"
+            className="flex items-center rounded-[12px] px-4 gap-2 [background-color:var(--card)]!"
             style={{
               border: `1px solid ${errors.title ? "var(--destructive)" : "var(--border)"}`,
             }}
@@ -309,29 +528,46 @@ export function OnboardingGoalForm({ initialUser }: OnboardingGoalFormProps) {
               value={values.title}
               onChange={(e) => handleChange("title", e.target.value)}
               placeholder={PRODUCT_COPY.TEXT_014}
-              className="flex-1 min-w-0 outline-none text-[14px] font-bold bg-transparent [color:var(--foreground)]!"
+              className="min-h-11 flex-1 min-w-0 outline-none text-[14px] font-bold bg-transparent [color:var(--foreground)]!"
               maxLength={60}
               data-testid="goal-title-input"
               autoComplete="off"
               autoFocus
             />
-            <span
-              className="flex-shrink-0 text-[13px] font-bold [color:var(--accent-foreground)]!"
-              // --clover-ink
-            >{PRODUCT_COPY.TEXT_007}</span>
           </div>
           {errors.title && (
-            <p className="text-[12px] [color:var(--destructive)]!" role="alert">
+            <p className="text-[length:var(--text-meta-micro)]! [color:var(--destructive)]!" role="alert">
               {errors.title}
             </p>
           )}
+        </div>
+
+        {/* 이유 (선택) */}
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor="goal-reason"
+            className="flex min-h-11 items-center text-[length:var(--text-body)]! font-bold transition-opacity active:opacity-80 [color:var(--foreground)]!"
+          >{PRODUCT_COPY.TEXT_009}</label>
+          <textarea
+            id="goal-reason"
+            value={values.reason}
+            onChange={(e) => handleChange("reason", e.target.value)}
+            placeholder={PRODUCT_COPY.TEXT_015}
+            rows={3}
+            className="w-full rounded-[12px] px-4 py-3 text-[14px] outline-none resize-none [border:1px_solid_var(--border)]! [background-color:var(--card)]! [color:var(--foreground)]! [font-family:inherit]!"
+            maxLength={200}
+            data-testid="goal-reason-input"
+          />
+          <p className="text-right text-[length:var(--text-meta-micro)]! [color:var(--muted-color)]!">
+            {values.reason.length}/200
+          </p>
         </div>
 
         {/* 마감일 */}
         <div className="flex flex-col gap-1.5">
           <label
             htmlFor="goal-due-date"
-            className="text-[11px] font-bold tracking-wider uppercase [color:var(--muted-foreground)]!"
+            className="flex min-h-11 items-center text-[length:var(--text-body)]! font-bold transition-opacity active:opacity-80 [color:var(--foreground)]!"
           >{PRODUCT_COPY.TEXT_008}</label>
           <input
             id="goal-due-date"
@@ -345,35 +581,88 @@ export function OnboardingGoalForm({ initialUser }: OnboardingGoalFormProps) {
             data-testid="goal-due-date-input"
           />
           {errors.due_date && (
-            <p className="text-[12px] [color:var(--destructive)]!" role="alert">
+            <p className="text-[length:var(--text-meta-micro)]! [color:var(--destructive)]!" role="alert">
               {errors.due_date}
             </p>
           )}
         </div>
 
-        {/* 이유 (선택) */}
-        <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="goal-reason"
-            className="text-[11px] font-bold tracking-wider uppercase [color:var(--muted-foreground)]!"
+        {/* 생성 트랜잭션 안에서 공개범위를 확정해야 비공개 목표가 알림에 노출되지 않는다. */}
+        <section className="flex flex-col gap-1.5" aria-labelledby="goal-visibility-label">
+          <strong
+            id="goal-visibility-label"
+            className="flex min-h-11 items-center text-[length:var(--text-body)]!"
           >
-            WHY{" "}
-            <span className="text-[10px] font-normal normal-case [color:var(--muted-color)]!">{PRODUCT_COPY.TEXT_009}</span>
-          </label>
-          <textarea
-            id="goal-reason"
-            value={values.reason}
-            onChange={(e) => handleChange("reason", e.target.value)}
-            placeholder={PRODUCT_COPY.TEXT_015}
-            rows={3}
-            className="w-full rounded-[12px] px-4 py-3 text-[14px] outline-none resize-none [border:1px_solid_var(--border)]! [background-color:var(--card)]! [color:var(--foreground)]! [font-family:inherit]!"
-            maxLength={200}
-            data-testid="goal-reason-input"
-          />
-          <p className="text-right text-[11px] [color:var(--muted-color)]!">
-            {values.reason.length}/200
+            공개범위
+          </strong>
+          <div className="social-segmented" role="group" aria-label="목표 공개범위">
+            {VISIBILITY_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={values.visibility === option.value ? "is-selected" : undefined}
+                onClick={() => handleChange("visibility", option.value)}
+                aria-pressed={values.visibility === option.value}
+                data-testid={`goal-visibility-${option.value}`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <p className="social-muted">
+            {VISIBILITY_OPTIONS.find((option) => option.value === values.visibility)?.help}
           </p>
-        </div>
+        </section>
+
+        {/* D-028-A: 목표를 쓰는 흐름 안에서 커버 프리셋과 직접 업로드를 선택한다. */}
+        <section className="goal-cover-picker" data-testid="onboarding-cover-picker">
+          <div className="cover-picker-heading">
+            <strong>목표 배너</strong>
+          </div>
+          <div className="goal-cover-picker-preview">
+            <GoalCover
+              presetKey={effectiveCoverPreset}
+              imageUrl={coverPreviewUrl}
+              title={values.title || "내 목표"}
+              size="hero"
+              priority
+            />
+          </div>
+          <div className="cover-picker-heading">
+            <strong>배너 고르기</strong>
+            <span>자동 = 목표에 맞춰 고른 사진</span>
+          </div>
+          <GoalCoverUploadEditor
+            compact
+            inputTestId="onboarding-cover-file-input"
+            onPrepared={prepareCoverFile}
+          />
+          <div className="cover-preset-grid" role="group" aria-label="목표 커버 선택">
+            {GOAL_COVER_PRESETS.map((preset) => (
+              <button
+                key={preset.key}
+                type="button"
+                onClick={() => selectCoverPreset(preset.key)}
+                className={coverPreset === preset.key ? "is-selected" : undefined}
+                aria-pressed={coverPreset === preset.key}
+                data-testid={`onboarding-cover-${preset.key}`}
+              >
+                <GoalCover presetKey={preset.key} title={preset.label} />
+                {coverPreset === preset.key && (
+                  <Check className="selection-check" data-testid="selection-check" aria-hidden="true" />
+                )}
+                <span>
+                  {preset.label}
+                  {!coverPreset && preset.key === effectiveCoverPreset && <small>자동</small>}
+                </span>
+              </button>
+            ))}
+          </div>
+          {coverError && <p className="social-error" role="alert">{coverError}</p>}
+          {coverFile && !coverError && (
+            <p className="social-success" role="status">저장하면 사진 검수를 바로 시작해요.</p>
+          )}
+        </section>
 
         {/* 저장 에러 */}
         {saveError && (
@@ -398,7 +687,7 @@ export function OnboardingGoalForm({ initialUser }: OnboardingGoalFormProps) {
         </button>
 
         {/* 안내 */}
-        <p className="text-center text-[12px] [color:var(--muted-color)]!">
+        <p className="text-center text-[length:var(--text-meta-micro)]! [color:var(--muted-color)]!">
           {user
             ? PRODUCT_COPY.TEXT_012
             : PRODUCT_COPY.TEXT_013}

@@ -534,6 +534,7 @@ export type Database = {
           public_path: string | null
           quarantine_path: string
           rejection_code: string | null
+          review_source: string
           reviewed_at: string | null
           reviewed_by: string | null
           status: string
@@ -549,6 +550,7 @@ export type Database = {
           public_path?: string | null
           quarantine_path: string
           rejection_code?: string | null
+          review_source?: string
           reviewed_at?: string | null
           reviewed_by?: string | null
           status: string
@@ -564,6 +566,7 @@ export type Database = {
           public_path?: string | null
           quarantine_path?: string
           rejection_code?: string | null
+          review_source?: string
           reviewed_at?: string | null
           reviewed_by?: string | null
           status?: string
@@ -693,6 +696,8 @@ export type Database = {
       }
       member: {
         Row: {
+          analytics_consent: string | null
+          analytics_consent_updated_at: string | null
           bio: string | null
           birth_date: string | null
           ci: string | null
@@ -706,6 +711,8 @@ export type Database = {
           provider_id: string | null
         }
         Insert: {
+          analytics_consent?: string | null
+          analytics_consent_updated_at?: string | null
           bio?: string | null
           birth_date?: string | null
           ci?: string | null
@@ -719,6 +726,8 @@ export type Database = {
           provider_id?: string | null
         }
         Update: {
+          analytics_consent?: string | null
+          analytics_consent_updated_at?: string | null
           bio?: string | null
           birth_date?: string | null
           ci?: string | null
@@ -764,39 +773,69 @@ export type Database = {
       }
       notification: {
         Row: {
+          actor_member_id: string | null
           alimtalk_status:
             | Database["public"]["Enums"]["alimtalk_status_enum"]
             | null
           channel: Database["public"]["Enums"]["notification_channel_enum"]
           created_at: string
+          goal_id: number | null
           id: number
           member_id: string
+          message: string | null
           read: boolean
           type: Database["public"]["Enums"]["notification_type_enum"]
         }
         Insert: {
+          actor_member_id?: string | null
           alimtalk_status?:
             | Database["public"]["Enums"]["alimtalk_status_enum"]
             | null
           channel: Database["public"]["Enums"]["notification_channel_enum"]
           created_at?: string
+          goal_id?: number | null
           id?: never
           member_id: string
+          message?: string | null
           read?: boolean
           type: Database["public"]["Enums"]["notification_type_enum"]
         }
         Update: {
+          actor_member_id?: string | null
           alimtalk_status?:
             | Database["public"]["Enums"]["alimtalk_status_enum"]
             | null
           channel?: Database["public"]["Enums"]["notification_channel_enum"]
           created_at?: string
+          goal_id?: number | null
           id?: never
           member_id?: string
+          message?: string | null
           read?: boolean
           type?: Database["public"]["Enums"]["notification_type_enum"]
         }
         Relationships: [
+          {
+            foreignKeyName: "notification_actor_member_id_fkey"
+            columns: ["actor_member_id"]
+            isOneToOne: false
+            referencedRelation: "member"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notification_goal_id_fkey"
+            columns: ["goal_id"]
+            isOneToOne: false
+            referencedRelation: "goal"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notification_goal_id_fkey"
+            columns: ["goal_id"]
+            isOneToOne: false
+            referencedRelation: "goal_public"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "notification_member_id_fkey"
             columns: ["member_id"]
@@ -1295,6 +1334,10 @@ export type Database = {
     Functions: {
       accept_friend_invite: { Args: { token: string }; Returns: Json }
       account_withdrawal_eligibility: { Args: never; Returns: Json }
+      claim_kakao_oauth_callback: {
+        Args: { p_code_hash: string }
+        Returns: boolean
+      }
       activate_my_profile_avatar_service: {
         Args: {
           p_asset_id: string
@@ -1359,9 +1402,12 @@ export type Database = {
           created_at: string
           goal_id: number
           goal_title: string
+          is_stale: boolean
           mime_type: string
           owner_nickname: string
+          public_path: string | null
           quarantine_path: string
+          status: string
         }[]
       }
       admin_list_ledger: {
@@ -1410,6 +1456,15 @@ export type Database = {
         Args: { p_account_keys: Json; p_actor_id: string; p_request_id: number }
         Returns: string
       }
+      ack_payment_conversion: {
+        Args: {
+          p_event_id: string
+          p_lease_token: string
+          p_order_id: string
+          p_payment_key: string
+        }
+        Returns: boolean
+      }
       capture_lead: {
         Args: {
           p_campaign: string
@@ -1429,6 +1484,20 @@ export type Database = {
         }[]
       }
       cashout_require_kyc: { Args: never; Returns: boolean }
+      lease_payment_conversion: {
+        Args: {
+          p_lease_seconds?: number
+          p_order_id: string
+          p_payment_key: string
+        }
+        Returns: {
+          delivery_state: string
+          eligible: boolean
+          event_id: string
+          expires_at: string
+          lease_token: string
+        }[]
+      }
       claim_storage_cleanup_batch: {
         Args: { p_lease?: string; p_limit?: number }
         Returns: {
@@ -1537,7 +1606,7 @@ export type Database = {
           }
         | {
             Args: {
-              p_cover_preset_key: string
+              p_cover_preset_key: string | null
               p_due_date: string
               p_reason: string
               p_title: string
@@ -1546,6 +1615,35 @@ export type Database = {
               slug: string
             }[]
           }
+        | {
+            Args: {
+              p_cover_preset_key: string | null
+              p_due_date: string
+              p_reason: string
+              p_title: string
+              p_visibility: string
+            }
+            Returns: {
+              slug: string
+            }[]
+          }
+      claim_welcome_cheer_notification: {
+        Args: { p_goal_slug: string }
+        Returns: {
+          goal_id: number
+          goal_title: string
+        }[]
+      }
+      claim_goal_created_notification: {
+        Args: { p_goal_slug: string }
+        Returns: {
+          goal_id: number
+          goal_slug: string
+          goal_title: string
+          member_nickname: string
+          member_phone: string
+        }[]
+      }
       expire_stale_cheer_payments: { Args: never; Returns: number }
       friend_goal_detail: { Args: { goal_id: number }; Returns: Json }
       friend_invite_preview: { Args: { token: string }; Returns: Json }
@@ -1642,6 +1740,10 @@ export type Database = {
           p_payment_key: string
         }
         Returns: boolean
+      }
+      reveal_my_anonymous_cheer: {
+        Args: { p_cheer_id: number }
+        Returns: Json
       }
       record_payment_compensation: {
         Args: {
@@ -1749,6 +1851,8 @@ export type Database = {
       notification_channel_enum: "ALIMTALK" | "INAPP"
       notification_type_enum:
         | "CHEER_RECEIVED"
+        | "GOAL_CREATED"
+        | "FRIEND_GOAL_CREATED"
         | "CASHOUT_REQUESTED"
         | "CASHOUT_PAID"
       payment_status_enum: "READY" | "DONE" | "CANCELED" | "FAILED" | "EXPIRED"
@@ -1910,6 +2014,8 @@ export const Constants = {
       notification_channel_enum: ["ALIMTALK", "INAPP"],
       notification_type_enum: [
         "CHEER_RECEIVED",
+        "GOAL_CREATED",
+        "FRIEND_GOAL_CREATED",
         "CASHOUT_REQUESTED",
         "CASHOUT_PAID",
       ],
