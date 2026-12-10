@@ -1,3 +1,8 @@
+import {
+  providerHttpFailure,
+  PurchaseProviderError,
+} from "./purchase-provider-error.ts";
+
 const TOSS_PARTNER_BASE =
   "https://apps-in-toss-api.toss.im/api-partner/v1/apps-in-toss";
 
@@ -11,7 +16,13 @@ export interface TossLoginIdentity {
 export interface TossOrderStatus {
   orderId: string;
   sku: string;
-  status: "PAYMENT_COMPLETED" | "PURCHASED" | "REFUNDED";
+  status:
+    | "PAYMENT_COMPLETED"
+    | "PURCHASED"
+    | "PENDING"
+    | "PAYMENT_PENDING"
+    | "PAYMENT_IN_PROGRESS"
+    | "REFUNDED";
   purchaserMatched: true;
   statusDeterminedAt: string;
 }
@@ -21,7 +32,9 @@ type FetchLike = typeof fetch;
 function mtlsFetch(): FetchLike {
   const certChain = Deno.env.get("TOSS_PARTNER_MTLS_CERT");
   const privateKey = Deno.env.get("TOSS_PARTNER_MTLS_KEY");
-  if (!certChain || !privateKey) throw new Error("toss_partner_credentials_missing");
+  if (!certChain || !privateKey) {
+    throw new Error("toss_partner_credentials_missing");
+  }
   const client = Deno.createHttpClient({ cert: certChain, key: privateKey });
   return ((input: string | URL | Request, init?: RequestInit) =>
     fetch(input, { ...init, client } as RequestInit)) as FetchLike;
@@ -36,10 +49,17 @@ async function partnerJson(
     ...init,
     headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
   });
-  if (!response.ok) throw new Error("toss_partner_unavailable");
+  if (!response.ok) {
+    throw providerHttpFailure("toss_order_rejected", response.status);
+  }
   const payload = await response.json() as Record<string, unknown>;
-  if (payload.resultType !== "SUCCESS" || typeof payload.success !== "object" || !payload.success) {
-    throw new Error("toss_partner_rejected");
+  if (
+    payload.resultType !== "SUCCESS" || typeof payload.success !== "object" ||
+    !payload.success
+  ) {
+    // A logical partner error without an order state does not prove that the
+    // purchase failed. Keep it retryable until the order API returns a state.
+    throw new PurchaseProviderError("provider_unavailable", "RETRYABLE");
   }
   return payload.success as Record<string, unknown>;
 }
@@ -59,7 +79,10 @@ export async function exchangeTossLogin(
   }
   const me = await partnerJson(
     "/user/oauth2/login-me",
-    { method: "GET", headers: { Authorization: `Bearer ${token.accessToken}` } },
+    {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token.accessToken}` },
+    },
     fetcher,
   );
   if (
@@ -90,10 +113,17 @@ export async function getTossOrderStatus(
     order.orderId !== orderId ||
     typeof order.sku !== "string" ||
     order.purchaserMatched !== true ||
-    !["PAYMENT_COMPLETED", "PURCHASED", "REFUNDED"].includes(String(status)) ||
+    ![
+      "PAYMENT_COMPLETED",
+      "PURCHASED",
+      "PENDING",
+      "PAYMENT_PENDING",
+      "PAYMENT_IN_PROGRESS",
+      "REFUNDED",
+    ].includes(String(status)) ||
     typeof order.statusDeterminedAt !== "string"
   ) {
-    throw new Error("toss_order_invalid");
+    throw new PurchaseProviderError("provider_unavailable", "RETRYABLE");
   }
   return {
     orderId,

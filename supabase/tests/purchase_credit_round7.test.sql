@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(17);
+SELECT plan(18);
 
 SELECT is(
   (SELECT count(*)::integer
@@ -21,15 +21,18 @@ SELECT is(
    JOIN pg_namespace AS namespace ON namespace.oid = procedure.pronamespace
    WHERE namespace.nspname = 'public'
      AND procedure.proname IN (
-       'confirm_cheer_payment',
        'begin_alternative_payment_confirmation',
        'settle_alternative_payment_confirmation',
        'record_alternative_payment_recovery'
      )
      AND has_function_privilege('service_role', procedure.oid, 'EXECUTE')),
   0,
-  'TC-APP-09-14 공통 RPC 내부 결제 확인·복구 함수도 service_role 직접 실행 권한이 없다'
+  'TC-APP-09-14 공통 RPC 내부 대체결제 확인·복구 함수는 service_role 직접 실행 권한이 없다'
 );
+SELECT ok(has_function_privilege('service_role',
+  'public.confirm_cheer_payment(text,text,integer,text,timestamptz,text,jsonb)',
+  'EXECUTE'),
+  'TC-APP-09-14 migration-first 동안 운영 main toss-confirm 호환 권한을 보존한다');
 SELECT ok(has_function_privilege('service_role',
   'public.credit_purchase(text,text,text,jsonb,bytea)', 'EXECUTE'),
   'TC-APP-09-14 service_role은 공통 적립 RPC만 실행한다');

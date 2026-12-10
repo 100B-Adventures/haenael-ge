@@ -3,6 +3,11 @@
 
 BEGIN;
 
+ALTER TABLE public.purchase_credit_operation
+  ADD COLUMN IF NOT EXISTS provider_verified_at timestamptz;
+COMMENT ON COLUMN public.purchase_credit_operation.provider_verified_at IS
+  'Durable proof that the provider returned a purchased transaction before local crediting.';
+
 CREATE OR REPLACE FUNCTION public.account_deletion_expire_stale_purchase_intents(
   p_member_id uuid
 )
@@ -48,6 +53,22 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
+  -- An unverified store attempt created by somebody else gets one bounded
+  -- delivery window. After that it cannot hold the goal owner hostage. The
+  -- payer remains blocked, and a late real transaction can reopen the
+  -- CANCELED operation through PROVIDER_VERIFIED before CREDIT.
+  UPDATE public.purchase_credit_operation AS operation
+  SET status = 'CANCELED', settled_at = COALESCE(settled_at, now()),
+      updated_at = now()
+  FROM public.store_purchase_intent AS intent
+  WHERE operation.store_intent_id = intent.id
+    AND operation.channel IN ('APPLE', 'GOOGLE_PLAY', 'TOSS_IAP')
+    AND operation.status = 'VERIFYING'
+    AND operation.provider_verified_at IS NULL
+    AND operation.recipient_member_id = p_member_id
+    AND operation.supporter_member_id IS DISTINCT FROM p_member_id
+    AND intent.expires_at + interval '24 hours' <= now();
+
   PERFORM public.account_deletion_expire_stale_purchase_intents(p_member_id);
   -- Anonymous WEB_TOSS orders have no supporter attribution, so a remote
   -- caller could otherwise leave a goal owner's deletion blocked forever.
@@ -78,8 +99,20 @@ AS $$
   SELECT EXISTS (
     SELECT 1
     FROM public.purchase_credit_operation AS operation
-    WHERE (operation.supporter_member_id = p_member_id
-        OR operation.recipient_member_id = p_member_id)
+    LEFT JOIN public.store_purchase_intent AS intent
+      ON intent.id = operation.store_intent_id
+    WHERE (
+        operation.supporter_member_id = p_member_id
+        OR (
+          operation.recipient_member_id = p_member_id
+          AND (
+            operation.channel = 'WEB_TOSS'
+            OR operation.provider_verified_at IS NOT NULL
+            OR operation.status = 'RECOVERY_REQUIRED'
+            OR intent.expires_at + interval '24 hours' > now()
+          )
+        )
+      )
       AND operation.status IN ('VERIFYING', 'RECOVERY_REQUIRED')
   ) OR EXISTS (
     SELECT 1
@@ -148,7 +181,7 @@ BEGIN
   IF auth.role() IS DISTINCT FROM 'service_role' AND current_user IS DISTINCT FROM 'service_role' THEN
     RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
   END IF;
-  IF p_action NOT IN ('BEGIN', 'CREDIT', 'CANCELED', 'RECOVERY_REQUIRED')
+  IF p_action NOT IN ('BEGIN', 'PROVIDER_VERIFIED', 'CREDIT', 'CANCELED', 'RECOVERY_REQUIRED')
      OR p_channel NOT IN ('APPLE', 'GOOGLE_PLAY', 'GOOGLE_ALTERNATIVE', 'TOSS_IAP', 'WEB_TOSS')
      OR length(COALESCE(p_reference, '')) < 1 THEN
     RAISE EXCEPTION 'invalid_credit_operation' USING ERRCODE = '22023';
@@ -329,8 +362,36 @@ BEGIN
     SELECT 1 FROM public.account_deletion_job AS deletion_job
     WHERE deletion_job.member_id IN (v_recipient, v_supporter)
       AND deletion_job.status <> 'BLOCKED_PENDING_PAYMENT'
+      AND NOT (
+        p_action = 'PROVIDER_VERIFIED'
+        AND p_channel IN ('APPLE', 'GOOGLE_PLAY', 'TOSS_IAP')
+        AND deletion_job.status = 'REQUESTED'
+      )
   ) THEN
     RAISE EXCEPTION 'account_deletion_in_progress' USING ERRCODE = '55000';
+  END IF;
+
+  IF p_action = 'PROVIDER_VERIFIED' THEN
+    IF p_channel NOT IN ('APPLE', 'GOOGLE_PLAY', 'TOSS_IAP')
+       OR NULLIF(p_payload->>'provider_transaction_id', '') IS NULL
+       OR v_operation.status NOT IN ('VERIFYING', 'RECOVERY_REQUIRED', 'CANCELED') THEN
+      RAISE EXCEPTION 'provider_verification_invalid' USING ERRCODE = '55000';
+    END IF;
+    UPDATE public.purchase_credit_operation
+    SET status = 'RECOVERY_REQUIRED',
+        provider_verified_at = COALESCE(provider_verified_at, now()),
+        settled_at = NULL,
+        updated_at = now()
+    WHERE operation_key = v_operation_key;
+    UPDATE public.account_deletion_job
+    SET status = 'BLOCKED_PENDING_PAYMENT',
+        blocked_reason = 'account_settlement_pending', updated_at = now()
+    WHERE account_deletion_job.member_id IN (v_recipient, v_supporter)
+      AND status IN ('REQUESTED', 'BLOCKED_PENDING_PAYMENT');
+    RETURN QUERY SELECT 'RECOVERY_REQUIRED', NULL::bigint, NULL::bigint,
+      v_recipient, NULL::integer, NULL::timestamptz,
+      false, NULL::text, NULL::text, NULL::text;
+    RETURN;
   END IF;
 
   IF p_action IN ('CANCELED', 'RECOVERY_REQUIRED') THEN
@@ -341,7 +402,7 @@ BEGIN
     ELSIF p_action = 'CANCELED' AND p_channel <> 'WEB_TOSS' THEN
       UPDATE public.store_purchase_intent
       SET status = 'CANCELED'
-      WHERE id = v_intent.id AND status = 'CREATED';
+      WHERE id = v_intent.id AND status IN ('CREATED', 'EXPIRED');
     ELSIF p_action = 'RECOVERY_REQUIRED'
        AND p_channel = 'GOOGLE_ALTERNATIVE'
        AND NULLIF(p_payload->>'payment_key', '') IS NOT NULL
@@ -470,13 +531,12 @@ BEGIN
       AND (
         procedure.proname LIKE 'credit%'
         OR procedure.proname IN (
-          'confirm_cheer_payment',
           'begin_alternative_payment_confirmation',
           'settle_alternative_payment_confirmation',
           'record_alternative_payment_recovery'
         )
       )
-      AND procedure.proname <> 'credit_purchase'
+      AND procedure.proname NOT IN ('credit_purchase', 'confirm_cheer_payment')
   LOOP
     EXECUTE format(
       'REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated, service_role',
@@ -485,6 +545,13 @@ BEGIN
   END LOOP;
 END;
 $$;
+
+-- Migration-first compatibility: the currently deployed main toss-confirm
+-- still calls this RPC directly. Revoke it only in a later migration after all
+-- payment functions have been observed on credit_purchase in production.
+GRANT EXECUTE ON FUNCTION public.confirm_cheer_payment(
+  text,text,integer,text,timestamptz,text,jsonb
+) TO service_role;
 
 REVOKE ALL ON FUNCTION public.account_deletion_expire_stale_purchase_intents(uuid)
   FROM PUBLIC, anon, authenticated, service_role;

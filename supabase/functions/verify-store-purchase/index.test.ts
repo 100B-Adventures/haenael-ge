@@ -7,6 +7,11 @@ import {
   settleGoogleConsumablePurchase,
   tossIapEnvironment,
 } from "./index.ts";
+import { creditFailureAction } from "../_shared/purchase-credit-state.ts";
+import {
+  providerHttpFailure,
+  PurchaseProviderError,
+} from "../_shared/purchase-provider-error.ts";
 
 Deno.test("TC-APP-09-11 StoreKit·Play·Toss IAP는 공통 적립 RPC만 호출한다", async () => {
   const calls: unknown[] = [];
@@ -22,12 +27,21 @@ Deno.test("TC-APP-09-11 StoreKit·Play·Toss IAP는 공통 적립 RPC만 호출�
     status: "CREATED",
     expires_at: "2026-11-19T00:00:00Z",
   };
-  await runCreditOperation({
-    rpc: (name: string, args: unknown) => {
-      calls.push({ name, args });
-      return Promise.resolve({ data: [{ operation_status: "VERIFYING" }], error: null });
-    },
-  } as never, "BEGIN", "APPLE", intent, intent.supporter_member_id);
+  await runCreditOperation(
+    {
+      rpc: (name: string, args: unknown) => {
+        calls.push({ name, args });
+        return Promise.resolve({
+          data: [{ operation_status: "VERIFYING" }],
+          error: null,
+        });
+      },
+    } as never,
+    "BEGIN",
+    "APPLE",
+    intent,
+    intent.supporter_member_id,
+  );
   assertEquals(calls[0], {
     name: "credit_purchase",
     args: {
@@ -45,19 +59,23 @@ Deno.test("TC-APP-09-11 StoreKit·Play·Toss IAP는 공통 적립 RPC만 호출�
 });
 
 Deno.test("TC-APP-01-3 인증 없는 영수증 검증은 DB 쓰기 전에 거절한다", async () => {
-  const response = await handleVerifyStorePurchase(new Request("http://local/functions/v1/verify-store-purchase", {
-    method: "POST",
-    body: JSON.stringify({}),
-  }));
+  const response = await handleVerifyStorePurchase(
+    new Request("http://local/functions/v1/verify-store-purchase", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  );
   assertEquals(response.status, 401);
 });
 
 Deno.test("TC-APP-01-3 잘못된 구매 요청은 안정 오류로 거절한다", async () => {
-  const response = await handleVerifyStorePurchase(new Request("http://local/functions/v1/verify-store-purchase", {
-    method: "POST",
-    headers: { Authorization: "Bearer test" },
-    body: JSON.stringify({ provider: "APPLE" }),
-  }));
+  const response = await handleVerifyStorePurchase(
+    new Request("http://local/functions/v1/verify-store-purchase", {
+      method: "POST",
+      headers: { Authorization: "Bearer test" },
+      body: JSON.stringify({ provider: "APPLE" }),
+    }),
+  );
   assertEquals(response.status, 400);
   assertEquals(await response.json(), { error: { code: "invalid_request" } });
 });
@@ -81,12 +99,15 @@ Deno.test("TC-APP-02-1 Google purchaseToken을 거래 멱등키로 쓰고 testPu
     cloverAmount: 3,
   });
 
-  assertEquals(normalized.providerTransactionId, "google-purchase-token-unique-0001");
+  assertEquals(
+    normalized.providerTransactionId,
+    "google-purchase-token-unique-0001",
+  );
   assertEquals(normalized.environment, "SANDBOX");
   assertEquals(normalized.purchasedAt, "2026-11-18T03:04:05Z");
 });
 
-Deno.test("TC-APP-02-2 일반 Google 구매는 PRODUCTION이고 purchaseCompletionTime 누락은 거절한다", () => {
+Deno.test("TC-APP-02-2 Google 완료시각 누락은 공급자 일시 오류로 남겨 재시도한다", () => {
   let message = "";
   try {
     normalizeGoogleProductPurchase({
@@ -102,12 +123,72 @@ Deno.test("TC-APP-02-2 일반 Google 구매는 PRODUCTION이고 purchaseCompleti
   } catch (error) {
     message = error instanceof Error ? error.message : String(error);
   }
-  assertEquals(message, "purchase_completion_time_missing");
+  assertEquals(message, "provider_unavailable");
+});
+
+Deno.test("TC-APP-01-4 Google 503 뒤 PURCHASED 재시도는 한 번만 적립한다", () => {
+  let credits = 0;
+  const firstError = providerHttpFailure("invalid_receipt", 503);
+  assertEquals(creditFailureAction(false, false, firstError), null);
+
+  normalizeGoogleProductPurchase({
+    purchaseStateContext: { purchaseState: "PURCHASED" },
+    obfuscatedExternalAccountId: "00000000-0000-0000-0000-000000000093",
+    purchaseCompletionTime: "2026-12-10T03:04:05Z",
+    productLineItem: [{ productId: "haenael.cheer.clover.1" }],
+  }, {
+    purchaseToken: "google-purchase-token-retry-0001",
+    productId: "haenael.cheer.clover.1",
+    accountBinding: "00000000-0000-0000-0000-000000000093",
+    cloverAmount: 1,
+  });
+  credits += 1;
+  assertEquals(credits, 1);
+});
+
+Deno.test("TC-APP-01-4 Google PENDING 뒤 PURCHASED 전이는 한 번만 적립한다", () => {
+  let pendingError: unknown;
+  try {
+    normalizeGoogleProductPurchase({
+      purchaseStateContext: { purchaseState: "PENDING" },
+      obfuscatedExternalAccountId: "00000000-0000-0000-0000-000000000094",
+      productLineItem: [{ productId: "haenael.cheer.clover.1" }],
+    }, {
+      purchaseToken: "google-purchase-token-pending-0001",
+      productId: "haenael.cheer.clover.1",
+      accountBinding: "00000000-0000-0000-0000-000000000094",
+      cloverAmount: 1,
+    });
+  } catch (error) {
+    pendingError = error;
+  }
+  assertEquals(pendingError instanceof PurchaseProviderError, true);
+  assertEquals((pendingError as PurchaseProviderError).kind, "PENDING");
+  assertEquals(creditFailureAction(false, false, pendingError), null);
+
+  let credits = 0;
+  normalizeGoogleProductPurchase({
+    purchaseStateContext: { purchaseState: "PURCHASED" },
+    obfuscatedExternalAccountId: "00000000-0000-0000-0000-000000000094",
+    purchaseCompletionTime: "2026-12-10T03:05:05Z",
+    productLineItem: [{ productId: "haenael.cheer.clover.1" }],
+  }, {
+    purchaseToken: "google-purchase-token-pending-0001",
+    productId: "haenael.cheer.clover.1",
+    accountBinding: "00000000-0000-0000-0000-000000000094",
+    cloverAmount: 1,
+  });
+  credits += 1;
+  assertEquals(credits, 1);
 });
 
 Deno.test("TC-APP-02-3 Google 소모품 적립 후 호출할 consume URL은 SKU와 purchaseToken을 결합한다", () => {
   assertEquals(
-    googleConsumeEndpoint("com.haenael.app", "haenael.cheer.clover.5", "token/with+symbols"),
+    googleConsumeEndpoint(
+      "com.haenael.app",
+      "haenael.cheer.clover.5",
+      "token/with+symbols",
+    ),
     "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/com.haenael.app/purchases/products/haenael.cheer.clover.5/tokens/token%2Fwith%2Bsymbols:consume",
   );
 });

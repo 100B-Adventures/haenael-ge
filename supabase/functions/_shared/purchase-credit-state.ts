@@ -1,3 +1,5 @@
+import { PurchaseProviderError } from "./purchase-provider-error.ts";
+
 export type PurchaseCreditAction = "CANCELED" | "RECOVERY_REQUIRED";
 
 export function shouldVerifyProvider(operationStatus: string): boolean {
@@ -7,10 +9,13 @@ export function shouldVerifyProvider(operationStatus: string): boolean {
 export function creditFailureAction(
   providerVerified: boolean,
   creditCompleted: boolean,
-  message: string,
+  error: unknown,
 ): PurchaseCreditAction | null {
   if (creditCompleted) return null;
-  if (message.includes("receipt") || message.includes("mismatch")) {
+  if (
+    error instanceof PurchaseProviderError &&
+    error.kind === "DEFINITIVE_REJECTION"
+  ) {
     return "CANCELED";
   }
   return providerVerified ? "RECOVERY_REQUIRED" : null;
