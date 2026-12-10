@@ -1,5 +1,5 @@
 import { Link, usePathname } from "expo-router";
-import { useEffect, type PropsWithChildren } from "react";
+import type { PropsWithChildren } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, radius, space, typeScale } from "../lib/tokens";
@@ -12,22 +12,47 @@ export function Screen({ children, scroll = true }: PropsWithChildren<{ scroll?:
     purchaseNotice,
     acknowledgePurchaseNotice,
   } = useApp();
-  useEffect(() => {
-    if (purchaseNotice) acknowledgePurchaseNotice();
-  }, [acknowledgePurchaseNotice, purchaseNotice]);
   const body = <View style={styles.content}>{children}</View>;
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       {!online && <Banner tone="warning">오프라인이에요. 연결되면 자동으로 다시 이어갈게요.</Banner>}
       {demoMode && <Banner>데모 자료를 보고 있어요. 쓰기 기능은 안전하게 잠겨 있어요.</Banner>}
-      {purchaseNotice && <Banner tone="warning">{purchaseNotice}</Banner>}
+      {purchaseNotice && (
+        <Banner
+          tone="warning"
+          action={{
+            label: "확인했어요",
+            onPress: () => { void acknowledgePurchaseNotice(purchaseNotice.id); },
+          }}
+        >
+          {purchaseNotice.message}
+        </Banner>
+      )}
       {scroll ? <ScrollView contentContainerStyle={styles.scroll}>{body}</ScrollView> : body}
     </SafeAreaView>
   );
 }
 
-export function Banner({ children, tone = "info" }: PropsWithChildren<{ tone?: "info" | "warning" }>) {
-  return <Text style={[styles.banner, tone === "warning" && styles.bannerWarning]}>{children}</Text>;
+export function Banner({ children, tone = "info", action }: PropsWithChildren<{
+  tone?: "info" | "warning";
+  action?: { label: string; onPress(): void };
+}>) {
+  if (!action) {
+    return <Text style={[styles.banner, tone === "warning" && styles.bannerWarning]}>{children}</Text>;
+  }
+  return (
+    <View style={[styles.bannerWithAction, tone === "warning" && styles.bannerWithActionWarning]}>
+      <Text style={[styles.bannerText, tone === "warning" && styles.bannerTextWarning]}>{children}</Text>
+      <Pressable
+        accessibilityRole="button"
+        testID="purchase-notice-acknowledge"
+        onPress={action.onPress}
+        style={styles.bannerAction}
+      >
+        <Text style={[styles.bannerActionText, tone === "warning" && styles.bannerTextWarning]}>{action.label}</Text>
+      </Pressable>
+    </View>
+  );
 }
 
 export function Brand() {
@@ -91,6 +116,12 @@ export const styles = StyleSheet.create({
   content: { flex: 1, width: "100%", maxWidth: 620, alignSelf: "center", paddingHorizontal: space.xl, paddingTop: space.lg, paddingBottom: 104, gap: space.lg },
   banner: { backgroundColor: colors.cloverSoft, color: colors.cloverDark, fontSize: 13, lineHeight: 18, paddingHorizontal: space.lg, paddingVertical: space.sm, textAlign: "center" },
   bannerWarning: { backgroundColor: colors.warningSoft, color: colors.warning },
+  bannerWithAction: { backgroundColor: colors.cloverSoft, paddingHorizontal: space.lg, paddingVertical: space.sm, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm },
+  bannerWithActionWarning: { backgroundColor: colors.warningSoft },
+  bannerText: { flex: 1, color: colors.cloverDark, fontSize: 13, lineHeight: 18, textAlign: "center" },
+  bannerTextWarning: { color: colors.warning },
+  bannerAction: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: space.sm },
+  bannerActionText: { color: colors.cloverDark, fontSize: 13, lineHeight: 18, fontWeight: "800", textDecorationLine: "underline" },
   brand: { color: colors.ink, fontSize: 18, fontWeight: "900", letterSpacing: -0.5 },
   brandDot: { color: colors.clover },
   button: { minWidth: 44, minHeight: 52, borderRadius: radius.button, backgroundColor: colors.clover, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },

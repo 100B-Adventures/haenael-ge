@@ -44,7 +44,14 @@ type RecoverablePurchase = {
 
 const QUEUE_KEY = "haenael.pending-store-purchases.v1";
 const ALTERNATIVE_QUEUE_KEY = "haenael.pending-alternative-purchases.v1";
+let storeQueueMutation: Promise<void> = Promise.resolve();
 let alternativeQueueMutation: Promise<void> = Promise.resolve();
+
+function serializeStoreQueueMutation<T>(action: () => Promise<T>): Promise<T> {
+  const result = storeQueueMutation.then(action, action);
+  storeQueueMutation = result.then(() => undefined, () => undefined);
+  return result;
+}
 
 function serializeAlternativeQueueMutation<T>(action: () => Promise<T>): Promise<T> {
   const result = alternativeQueueMutation.then(action, action);
@@ -145,11 +152,13 @@ export async function enqueuePendingPurchase(
   storage: PurchaseQueueStorage,
   pending: PendingPurchase,
 ): Promise<void> {
-  const queue = (await readQueue(storage)).filter(
-    (item) => item.intentId !== pending.intentId,
-  );
-  queue.push(pending);
-  await writeQueue(storage, queue);
+  await serializeStoreQueueMutation(async () => {
+    const queue = (await readQueue(storage)).filter(
+      (item) => item.intentId !== pending.intentId,
+    );
+    queue.push(pending);
+    await writeQueue(storage, queue);
+  });
 }
 
 export async function attachPendingReceipt(
@@ -158,22 +167,26 @@ export async function attachPendingReceipt(
   receipt: string,
   providerTransactionId: string,
 ): Promise<void> {
-  const queue = await readQueue(storage);
-  const pending = queue.find((item) => item.intentId === intentId);
-  if (!pending) return;
-  pending.receipt = receipt;
-  pending.providerTransactionId = providerTransactionId;
-  await writeQueue(storage, queue);
+  await serializeStoreQueueMutation(async () => {
+    const queue = await readQueue(storage);
+    const pending = queue.find((item) => item.intentId === intentId);
+    if (!pending) return;
+    pending.receipt = receipt;
+    pending.providerTransactionId = providerTransactionId;
+    await writeQueue(storage, queue);
+  });
 }
 
 export async function removePendingPurchase(
   storage: PurchaseQueueStorage,
   intentId: string,
 ): Promise<void> {
-  await writeQueue(
-    storage,
-    (await readQueue(storage)).filter((item) => item.intentId !== intentId),
-  );
+  await serializeStoreQueueMutation(async () => {
+    await writeQueue(
+      storage,
+      (await readQueue(storage)).filter((item) => item.intentId !== intentId),
+    );
+  });
 }
 
 export async function recoverPendingPurchases(args: {
@@ -190,14 +203,14 @@ export async function recoverPendingPurchases(args: {
     anonymous: boolean;
     requestKey: string;
   }): Promise<StorePurchaseResolution>;
-  notifyResolution(
+  persistResolutionNotice(
     resolution: Exclude<StorePurchaseResolution, { status: "CREDITED" }>,
     provider: "APPLE" | "GOOGLE_PLAY",
   ): Promise<void>;
   finishIosTransaction(purchase: RecoverablePurchase): Promise<void>;
 }): Promise<{ recovered: number; pending: number }> {
+  await storeQueueMutation;
   const queue = await readQueue(args.storage);
-  const remaining: PendingPurchase[] = [];
   let recovered = 0;
   for (const pending of queue) {
     const purchase = args.availablePurchases.find(
@@ -213,7 +226,6 @@ export async function recoverPendingPurchases(args: {
     const providerTransactionId = pending.providerTransactionId ??
       purchase?.transactionId ?? purchase?.id;
     if (!receipt || !providerTransactionId) {
-      remaining.push(pending);
       continue;
     }
     try {
@@ -229,16 +241,25 @@ export async function recoverPendingPurchases(args: {
         requestKey: pending.requestKey,
       });
       if (resolution.status !== "CREDITED") {
-        await args.notifyResolution(resolution, pending.provider);
+        await args.persistResolutionNotice(resolution, pending.provider);
       }
       if (pending.provider === "APPLE" && purchase) {
         await args.finishIosTransaction(purchase);
       }
+      await removePendingPurchase(args.storage, pending.intentId);
       recovered += 1;
     } catch {
-      remaining.push({ ...pending, receipt, providerTransactionId });
+      await attachPendingReceipt(
+        args.storage,
+        pending.intentId,
+        receipt,
+        providerTransactionId,
+      );
     }
   }
-  await writeQueue(args.storage, remaining);
-  return { recovered, pending: remaining.length };
+  await storeQueueMutation;
+  return {
+    recovered,
+    pending: (await readQueue(args.storage)).length,
+  };
 }

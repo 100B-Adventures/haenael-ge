@@ -23,6 +23,7 @@ import {
   removePendingPurchase,
 } from "./purchase-recovery";
 import { createRequestKey } from "./request-key";
+import type { PersistedPurchaseNotice } from "./purchase-notices";
 import {
   confirmAlternativePayment,
   createPurchaseIntent,
@@ -195,9 +196,10 @@ export async function completeNativePurchase(args: {
   }
 }
 
-export function startNativePurchaseRecovery(
-  notifyUser: (message: string) => Promise<void>,
-): () => void {
+export function startNativePurchaseRecovery(args: {
+  accountId: string;
+  persistNotice: (notice: PersistedPurchaseNotice) => Promise<void>;
+}): () => void {
   if (Platform.OS !== "ios" && Platform.OS !== "android") return () => undefined;
   let stopped = false;
   let listener: { remove(): void } | undefined;
@@ -207,9 +209,15 @@ export function startNativePurchaseRecovery(
       storage: purchaseQueueStorage,
       availablePurchases: purchases,
       verify: verifyStorePurchase,
-      notifyResolution: async (resolution, provider) => {
+      persistResolutionNotice: async (resolution, provider) => {
         const resolutionError = storePurchaseResolutionError(resolution, provider);
-        if (resolutionError) await notifyUser(resolutionError.message);
+        if (!resolutionError) return;
+        await args.persistNotice({
+          id: `${provider}:${resolution.purchase_id}:${resolution.status}`,
+          accountId: args.accountId,
+          message: resolutionError.message,
+          createdAt: new Date().toISOString(),
+        });
       },
       finishIosTransaction: async (purchase) => {
         await finishTransaction({ purchase: purchase as Purchase, isConsumable: true });

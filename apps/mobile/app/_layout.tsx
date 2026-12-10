@@ -10,11 +10,15 @@ import { useEffect } from "react";
 import { useApp } from "@/providers/AppProvider";
 
 function PurchaseRecoveryGate() {
-  const { showPurchaseNotice } = useApp();
-  useEffect(
-    () => startNativePurchaseRecovery(showPurchaseNotice),
-    [showPurchaseNotice],
-  );
+  const { loading, session, persistPurchaseNotice } = useApp();
+  const accountId = session?.user.id ?? null;
+  useEffect(() => {
+    if (loading || !accountId) return;
+    return startNativePurchaseRecovery({
+      accountId,
+      persistNotice: persistPurchaseNotice,
+    });
+  }, [accountId, loading, persistPurchaseNotice]);
   return null;
 }
 

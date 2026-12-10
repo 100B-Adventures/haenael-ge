@@ -16,6 +16,13 @@ import {
 import { appConfig } from "../lib/config";
 import { supabase } from "../lib/supabase";
 import { discardAccountDeletionIfSessionChanged } from "../lib/account-delete-recovery";
+import {
+  acknowledgePurchaseNotice as removePurchaseNotice,
+  firstPurchaseNoticeForAccount,
+  listPurchaseNotices,
+  persistPurchaseNotice as savePurchaseNotice,
+  type PersistedPurchaseNotice,
+} from "../lib/purchase-notices";
 import { decideUpdate, type UpdateDecision } from "../lib/update-policy";
 
 type AppState = {
@@ -25,13 +32,19 @@ type AppState = {
   demoMode: boolean;
   introSeen: boolean;
   update: UpdateDecision;
-  purchaseNotice: string | null;
-  showPurchaseNotice: (message: string) => Promise<void>;
-  acknowledgePurchaseNotice: () => void;
+  purchaseNotice: PersistedPurchaseNotice | null;
+  persistPurchaseNotice: (notice: PersistedPurchaseNotice) => Promise<void>;
+  acknowledgePurchaseNotice: (noticeId: string) => Promise<void>;
   markIntroSeen: () => Promise<void>;
 };
 
 const AppContext = createContext<AppState | null>(null);
+
+const purchaseNoticeStorage = {
+  getItem: (key: string) => SecureStore.getItemAsync(key),
+  setItem: (key: string, value: string) => SecureStore.setItemAsync(key, value),
+  removeItem: (key: string) => SecureStore.deleteItemAsync(key),
+};
 
 export function AppProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<Session | null>(null);
@@ -39,19 +52,23 @@ export function AppProvider({ children }: PropsWithChildren) {
   const [online, setOnline] = useState(true);
   const [introSeen, setIntroSeen] = useState(false);
   const [update, setUpdate] = useState<UpdateDecision>({ required: false });
-  const [purchaseNotice, setPurchaseNotice] = useState<string | null>(null);
-  const purchaseNoticeResolver = useRef<(() => void) | null>(null);
+  const [purchaseNotices, setPurchaseNotices] = useState<PersistedPurchaseNotice[]>([]);
+  const activeAccountId = session?.user.id ?? null;
+  const activeAccountIdRef = useRef<string | null>(activeAccountId);
+  activeAccountIdRef.current = activeAccountId;
 
-  const showPurchaseNotice = useCallback((message: string) => new Promise<void>((resolve) => {
-    purchaseNoticeResolver.current = resolve;
-    setPurchaseNotice(message);
-  }), []);
+  const persistPurchaseNotice = useCallback(async (notice: PersistedPurchaseNotice) => {
+    await savePurchaseNotice(purchaseNoticeStorage, notice);
+    if (activeAccountIdRef.current !== notice.accountId) return;
+    setPurchaseNotices(await listPurchaseNotices(purchaseNoticeStorage, notice.accountId));
+  }, []);
 
-  const acknowledgePurchaseNotice = useCallback(() => {
-    const resolve = purchaseNoticeResolver.current;
-    purchaseNoticeResolver.current = null;
-    setPurchaseNotice(null);
-    resolve?.();
+  const acknowledgePurchaseNotice = useCallback(async (noticeId: string) => {
+    const accountId = activeAccountIdRef.current;
+    if (!accountId) return;
+    await removePurchaseNotice(purchaseNoticeStorage, accountId, noticeId);
+    if (activeAccountIdRef.current !== accountId) return;
+    setPurchaseNotices(await listPurchaseNotices(purchaseNoticeStorage, accountId));
   }, []);
 
   useEffect(() => {
@@ -87,6 +104,18 @@ export function AppProvider({ children }: PropsWithChildren) {
   }, []);
 
   useEffect(() => {
+    let current = true;
+    setPurchaseNotices([]);
+    if (!activeAccountId) return () => { current = false; };
+    void listPurchaseNotices(purchaseNoticeStorage, activeAccountId).then((notices) => {
+      if (current && activeAccountIdRef.current === activeAccountId) {
+        setPurchaseNotices(notices);
+      }
+    });
+    return () => { current = false; };
+  }, [activeAccountId]);
+
+  useEffect(() => {
     if (!appConfig.minimumVersionUrl) return;
     const controller = new AbortController();
     fetch(appConfig.minimumVersionUrl, { signal: controller.signal })
@@ -112,15 +141,15 @@ export function AppProvider({ children }: PropsWithChildren) {
       demoMode: appConfig.demoMode,
       introSeen,
       update,
-      purchaseNotice,
-      showPurchaseNotice,
+      purchaseNotice: firstPurchaseNoticeForAccount(purchaseNotices, activeAccountId),
+      persistPurchaseNotice,
       acknowledgePurchaseNotice,
       markIntroSeen: async () => {
         await AsyncStorage.setItem("haenael.intro-seen", "true");
         setIntroSeen(true);
       }
     }),
-    [acknowledgePurchaseNotice, introSeen, loading, online, purchaseNotice, session, showPurchaseNotice, update]
+    [acknowledgePurchaseNotice, activeAccountId, introSeen, loading, online, persistPurchaseNotice, purchaseNotices, session, update]
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

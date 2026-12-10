@@ -33,7 +33,7 @@ describe("미완료 스토어 구매 복구", () => {
       storage,
       availablePurchases: [{ productId: "haenael.cheer.clover.3", purchaseToken: "token-1", id: "order-1" }],
       verify,
-      notifyResolution: vi.fn(),
+      persistResolutionNotice: vi.fn(),
       finishIosTransaction: finish,
     });
     expect(result).toEqual({ recovered: 1, pending: 0 });
@@ -103,7 +103,7 @@ describe("미완료 스토어 구매 복구", () => {
     const events: string[] = [];
     const verify = vi.fn().mockImplementation(async () => {
       events.push("server-recorded");
-      return { purchase_id: 91, status: "REFUND_PENDING", resolution_method: "APPLE_MANUAL" };
+      return { purchase_id: 91, status: "REFUND_PENDING", resolution_method: "APPLE_MANUAL", is_replay: false };
     });
     const finish = vi.fn().mockImplementation(async () => { events.push("store-finished"); });
     const result = await recoverPendingPurchases({
@@ -116,10 +116,60 @@ describe("미완료 스토어 구매 복구", () => {
         transactionId: "transaction-refund-1",
       }],
       verify,
-      notifyResolution: vi.fn().mockImplementation(async () => { events.push("user-notified"); }),
+      persistResolutionNotice: vi.fn().mockImplementation(async () => { events.push("notice-persisted"); }),
       finishIosTransaction: finish,
     });
     expect(result).toEqual({ recovered: 1, pending: 0 });
-    expect(events).toEqual(["server-recorded", "user-notified", "store-finished"]);
+    expect(events).toEqual(["server-recorded", "notice-persisted", "store-finished"]);
+  });
+
+  it("TC-APP-02-22 스토어 복구 중 시작한 새 구매를 대기열에서 지우지 않는다", async () => {
+    const storage = memoryStorage();
+    await enqueuePendingPurchase(storage, {
+      provider: "GOOGLE_PLAY", intentId: "intent-old", accountBinding: "account-old",
+      productId: "haenael.cheer.clover.1", requestKey: "request-old", goalId: 19,
+      cloverAmount: 1, message: "기존 응원", anonymous: false,
+    });
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => { release = resolve; });
+    const verify = vi.fn(async () => {
+      await delayed;
+      return {
+        purchase_id: 91, status: "CREDITED" as const, cheer_id: 92,
+        clover_amount: 1, available_at: "2027-01-09T00:00:00Z", is_replay: false,
+      };
+    });
+    const recovering = recoverPendingPurchases({
+      storage,
+      availablePurchases: [{
+        productId: "haenael.cheer.clover.1", purchaseToken: "token-old", id: "order-old",
+      }],
+      verify,
+      persistResolutionNotice: vi.fn(),
+      finishIosTransaction: vi.fn(),
+    });
+    await vi.waitFor(() => expect(verify).toHaveBeenCalledTimes(1));
+    await enqueuePendingPurchase(storage, {
+      provider: "GOOGLE_PLAY", intentId: "intent-new", accountBinding: "account-new",
+      productId: "haenael.cheer.clover.3", requestKey: "request-new", goalId: 20,
+      cloverAmount: 3, message: "새 응원", anonymous: false,
+    });
+    release();
+    expect(await recovering).toEqual({ recovered: 1, pending: 1 });
+
+    const retry = vi.fn().mockRejectedValue(new Error("network"));
+    expect(await recoverPendingPurchases({
+      storage,
+      availablePurchases: [{
+        productId: "haenael.cheer.clover.3", purchaseToken: "token-new", id: "order-new",
+      }],
+      verify: retry,
+      persistResolutionNotice: vi.fn(),
+      finishIosTransaction: vi.fn(),
+    })).toEqual({ recovered: 0, pending: 1 });
+    expect(retry).toHaveBeenCalledWith(expect.objectContaining({
+      intentId: "intent-new",
+      requestKey: "request-new",
+    }));
   });
 });
