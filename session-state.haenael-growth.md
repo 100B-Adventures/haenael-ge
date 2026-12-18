@@ -1,8 +1,40 @@
 # session-state.haenael-growth (해낼게 그로스 리드 · [haenael-ge-그로스-온프렘])
 
+## [2026-12-19 02:20 KST] 시안 화면 정본 받기(제품 컨트롤러 [작업지시])
+- 회장 12-19 02:13 "시안 안보여줘? 어디에 어떻게 올릴건지도 모르는데 씨발 뭘 판단하라는거야". 컨트롤러가 만든 시안 페이지(https://claude.ai/artifact/6G2K7CtxGsryEz7VHeEWmS)를 docs/growth/pan/2.4.7/첫실험-시안-v0.1.0-claude-opus-20261219-0216.html 로 받음
+- 검수 수정: H1-B 둘째 줄 "말이 아니라"→"말로만이 아니라"(청사진 §0), H2-A 둘째 줄 "말 걸지 않고"→청사진 §1 "안부 묻긴 민망한 친구에게 나는 네 편이야", 카톡 15일차 꼬리표 H3-B→H1 공유, 먼저 다가가기(H3-B) 화면 추가, 스레드 2개 검수 통과
+- OD-growthctl-20261218-community-first2·OD-haenael-20261219-paid-meta-7d 에 시안 링크 추가. 내 결함(시안 없이 판단 요청) eval-log 적립
+- 다음: 헤드리스 4폭 검사(첫 실행이 멈춰 대기 중) → 같은 링크로 고친 판 올리기 → 컨트롤러 회신. 그 뒤 wiki-compiler 회수, 커밋
+- 규칙(다음 판부터): 판단 요청 페이지에는 시안 화면을 반드시 함께 넣는다
+
+## [2026-12-19 01:42 KST] compact 마크 (auto)
+- 세션 e752cfdd · 라인 haenael-growth · 브랜치 session/core-20261015
+- 직전 커밋: a7e24cee sync: claude-dev-workstation 문서 자동 커밋
+- compact 직전 컨텍스트: 319436 토큰
+- 직전에 고친 파일: session-state.haenael-growth.md 측정점검.md 측정점검-v0.1.0-claude-opus-20261219-0050.md 첫유료광고-기획-v0.1.0-claude-opus-20261219-0103.html 첫유료광고-기획-v0.2.0-claude-opus-20261219-0139.html
+- ⚠ 이 줄 위로 서사를 세션이 직접 보강한다(훅은 기계가 아는 사실만 적는다).
+
 - 라인 키 haenael-growth · 저장소 haenael-ge(작업 폴더 그대로, worktree 없음) · 보고 = .claude#growth-controller
 - 제품 코드 정본 계열 = /Users/sj/sj_code_master/haenael-ge-v2-hotfix (2.4.7). 이 폴더(session/core-20261015)는 옛 브랜치라 코드 판정에 쓰지 않는다.
 - 이전 그로스 상태 = session-state-archive/2026-11/session-state.growth.md (11-19 브랜딩 검토, OD-haenael-growth-20261119-branding 회장 대기)
+
+## [2026-12-19 02:20 KST] 시안 화면 정본 받기(제품 컨트롤러 [작업지시])
+- 회장 12-19 02:13 "시안 안보여줘? 어디에 어떻게 올릴건지도 모르는데 씨발 뭘 판단하라는거야". 컨트롤러가 만든 시안 페이지(https://claude.ai/artifact/6G2K7CtxGsryEz7VHeEWmS)를 docs/growth/pan/2.4.7/첫실험-시안-v0.1.0-claude-opus-20261219-0216.html 로 받음
+- 검수 수정: H1-B 둘째 줄 "말이 아니라"→"말로만이 아니라"(청사진 §0), H2-A 둘째 줄 "말 걸지 않고"→청사진 §1 "안부 묻긴 민망한 친구에게 나는 네 편이야", 카톡 15일차 꼬리표 H3-B→H1 공유, 먼저 다가가기(H3-B) 화면 추가, 스레드 2개 검수 통과
+- OD-growthctl-20261218-community-first2·OD-haenael-20261219-paid-meta-7d 에 시안 링크 추가. 내 결함(시안 없이 판단 요청) eval-log 적립
+- 다음: 헤드리스 4폭 검사(첫 실행이 멈춰 대기 중) → 같은 링크로 고친 판 올리기 → 컨트롤러 회신. 그 뒤 wiki-compiler 회수, 커밋
+- 규칙(다음 판부터): 판단 요청 페이지에는 시안 화면을 반드시 함께 넣는다
+
+## [2026-12-19 01:42 KST] 실험 기획 v0.2.0 회신
+- growth-analyst v0.2.0 PASS(계기판 경고: 이어 쓴 누적 52분·문맥 32만, 다음 판은 새로 띄움). 추천 = 예산 A 0원 21일, 커뮤니티·자연 SNS·먼저 다가가기 × 시안 A/B, B 1.5만 원은 측정 수리+14일 뒤
+- 회장용 페이지 v4(같은 링크) = docs/growth/pan/2.4.7/첫유료광고-기획-v0.2.0-claude-opus-20261219-0139.html. 헤드리스 4폭 넘침 0·끝까지 스크롤·이름표 48/48·오류 0
+- OD-haenael-20261219-paid-meta-7d v0.2.0 으로 고침. 제품 컨트롤러 [답대기] 회신
+- 남은 것: wiki-compiler 회수, 커밋
+
+## [2026-12-19 01:37 KST] 광고 기획 v0.1.0 반려 접수 → v0.2.0
+- 회장 12-19 01:35 "7만원은 좀 오반데? 실험목적이뭐야 … pmf 찾아가는거 맞아? … 그로스 하네스 잘 적혀있음?". 제품 컨트롤러 반려: 목적을 PMF 찾기로, 매체 2~3(0원 포함), 시안 A/B(+C), 관문 표, 예산 3안
+- growth-analyst 같은 에이전트로 v0.2.0 재위임
+- 하네스 질문 답(실측): 변형 ID·설계 6칸·2단계 판정은 있음. 빈칸 3 = 수집기 관문 이벤트가 sign_up·purchase·generate_lead 뿐(중간 마디 출처별 불가), 시안 표는 유료 계정만(utm_content 미수집), PMF 실험 목적 문장 없음 → .claude#harness-infra 우편
 
 ## [2026-12-19 01:06 KST] 회장용 페이지 v3 화면 구동
 - 모바일 표 이름표 스크립트 누락 발견, 넣어 Artifact v3. 헤드리스: 360·390·720·1280 폭 가로 넘침 0(scrollWidth=clientWidth), 휠로 끝까지 스크롤(y=문서 높이), 표 칸 이름표 73/73, 스크립트 오류 0
