@@ -6,6 +6,7 @@ import { PRODUCT_COPY } from "@/lib/copy/generated/app-payment-success-page";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { WordmapWord } from "@/components/goal/Wordmap";
 import { PaymentSuccessFlow } from "./DopamineGrowthOverlay";
+import { PaymentUrlCleaner } from "./PaymentUrlCleaner";
 import { PurchaseConversion, type ConversionLease } from "./PurchaseConversion";
 
 type Props = {
@@ -185,12 +186,13 @@ export default async function PaymentSuccessPage({ searchParams }: Props) {
 
   return (
     <main className="payment-success-shell" data-testid="payment-success-page">
+      {/* 주소 정리는 전환 lease 와 무관하다. lease 가 없어도(이미 전송됨·분석 거부) 결제 키를 주소창에 남기지 않는다. */}
+      {status === "success" && <PaymentUrlCleaner cleanPath={backHref} />}
       {status === "success" && conversionLease && (
         <PurchaseConversion
           orderId={orderId}
           paymentKey={paymentKey}
           value={amount}
-          cleanPath={backHref}
           initialLease={conversionLease}
         />
       )}

@@ -29,7 +29,7 @@ import {
 } from "../_shared/oauth-kakao.ts";
 import { withRegionHeader } from "../_shared/region.ts";
 import { fireSignup } from "../_shared/ops-event.ts";
-import { type Acquisition, parseAcquisition, storeAcquisition } from "../_shared/acquisition.ts";
+import { type Acquisition, edgeWaitUntil, parseAcquisition, runSignupSideEffects } from "../_shared/acquisition.ts";
 import {
   assertProviderLookupSucceeded,
   generateVerifiedMagicLink,
@@ -288,20 +288,18 @@ serveWithGlitchTip("auth-kakao", async (req: Request) => {
       }
     }
 
-    // 신규 가입 확정(member 행 커밋 직후). 관제로 fire-and-forget, 실패해도 로그인 흐름 불변.
-    // 출처는 새 회원일 때만, 한 번만 저장한다(기존 회원 로그인에는 덮지 않는다). 저장 실패는 로그인 불변.
-    if (createdAuthUser) {
-      if (acquisition) {
-        await storeAcquisition(
-          (row) =>
-            supabaseAdmin.from("member_acquisition").insert(row)
-              .abortSignal(AbortSignal.timeout(2000)),
-          userId,
-          acquisition,
-        );
-      }
-      fireSignup(userId, acquisition);
-    }
+    // 신규 가입 확정(member 행 커밋 직후). 관제 알림과 출처 저장은 응답 경로 밖(waitUntil)에서 돈다:
+    // 출처 저장이 느려도 신규 가입 응답이 늦어지지 않고, 실패해도 로그인 흐름은 불변. 기존 회원 로그인에는 아무것도 하지 않는다.
+    runSignupSideEffects({
+      isNewMember: createdAuthUser,
+      memberId: userId,
+      acquisition,
+      insert: (row) =>
+        supabaseAdmin.from("member_acquisition").insert(row)
+          .abortSignal(AbortSignal.timeout(2000)),
+      fireSignup,
+      schedule: edgeWaitUntil,
+    });
 
     // 4. magic link 생성 → hashed_token
     //    클라이언트: supabase.auth.verifyOtp({ token_hash, type: 'email' })

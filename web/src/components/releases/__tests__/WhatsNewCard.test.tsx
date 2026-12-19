@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ANALYTICS_CONSENT_KEY } from "@/lib/analytics/consent";
 import { WHATS_NEW_USER_METADATA_KEY } from "@/lib/release-notes";
+import { act } from "@testing-library/react";
+import { setPaymentCompleteScreen } from "@/lib/payment-complete-screen";
 import { WHATS_NEW_LAST_SEEN_KEY, WhatsNewCard } from "../WhatsNewCard";
 
 const { mockGetUser, mockUpdateUser } = vi.hoisted(() => ({
@@ -142,5 +144,17 @@ describe("버전별 새로운 기능 카드", () => {
       data: { [WHATS_NEW_USER_METADATA_KEY]: "2.4.0" },
     }));
     expect(screen.queryByTestId("whats-new-card")).toBeNull();
+  });
+
+  it("결제 완료 화면은 주소가 /g/... 로 정리된 뒤에도 카드를 계속 숨기고, 화면을 떠나면 다시 보인다", async () => {
+    window.localStorage.setItem(ANALYTICS_CONSENT_KEY, "granted");
+    // usePathname 은 위 mock 이 "/" 로 고정 = 주소 정리 뒤 결제 완료 화면의 pathname 과 같은 상황이다.
+    act(() => setPaymentCompleteScreen(true));
+    render(<WhatsNewCard />);
+    await waitFor(() => expect(mockGetUser).not.toHaveBeenCalled());
+    expect(screen.queryByTestId("whats-new-card")).not.toBeInTheDocument();
+
+    act(() => setPaymentCompleteScreen(false));
+    expect(await screen.findByTestId("whats-new-card")).toBeInTheDocument();
   });
 });

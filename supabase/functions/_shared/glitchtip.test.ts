@@ -20,7 +20,7 @@ Deno.test("QA-TC-245-EDGE-02 환경·릴리스·표본 비율을 고정한다", 
     "production",
   );
   assertEquals(options.environment, "production");
-  assertEquals(options.release, "haenael-ge@2.4.5");
+  assertEquals(options.release, "haenael-ge@2.4.8");
   assertEquals(options.sampleRate, 1);
   assertEquals(options.tracesSampleRate, 0);
   assertEquals(resolveEdgeMonitoringEnvironment("preview"), "preview");

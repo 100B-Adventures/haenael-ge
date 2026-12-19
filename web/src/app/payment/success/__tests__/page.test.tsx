@@ -18,6 +18,14 @@ const conversionLease = {
   expiresAt: "2099-01-01T00:00:00.000Z",
 };
 
+const urlCleanerMock = vi.hoisted(() => vi.fn());
+vi.mock("../PaymentUrlCleaner", () => ({
+  PaymentUrlCleaner: (props: unknown) => {
+    urlCleanerMock(props);
+    return null;
+  },
+}));
+
 vi.mock("../PurchaseConversion", () => ({
   PurchaseConversion: (props: unknown) => {
     purchaseConversionMock(props);
@@ -28,6 +36,7 @@ vi.mock("../PurchaseConversion", () => ({
 beforeEach(() => {
   createServerSupabaseClientMock.mockReset();
   purchaseConversionMock.mockClear();
+  urlCleanerMock.mockClear();
 });
 
 async function renderCodeOnlyFailure(code: string) {
@@ -90,7 +99,6 @@ it("최초 서버 승인은 pending lease를 브라우저 전달 컴포넌트에
     orderId: "order-new",
     paymentKey: "pk",
     value: 3000,
-    cleanPath: "/g/friend-goal",
     initialLease: conversionLease,
   });
 });
@@ -225,7 +233,6 @@ it("웹훅 선확정이어도 첫 브라우저 delivery lease면 전환을 보�
     orderId: "order-webhook-first",
     paymentKey: "pk",
     value: 3000,
-    cleanPath: "/",
     initialLease: { ...conversionLease, eventId: "haenael-purchase:order-webhook-first" },
   });
 });
@@ -247,4 +254,25 @@ it("공개 confirmed 쿼리만으로 성공 화면을 만들 수 없다", async 
   expect(screen.getByText("결제 정보가 부족해요")).toBeInTheDocument();
   expect(fetchMock).not.toHaveBeenCalled();
   expect(purchaseConversionMock).not.toHaveBeenCalled();
+});
+
+it("lease 가 없는 성공 화면(이미 전송됨·분석 거부)에서도 주소 정리가 붙는다", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-key");
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+    ok: true,
+    json: () => Promise.resolve({ goalTitle: "편입 합격 해낼게", conversionLease: null }),
+  }));
+
+  render(await PaymentSuccessPage({
+    searchParams: Promise.resolve({ paymentKey: "pk", orderId: "order-sent", amount: "3000", goalSlug: "friend-goal" }),
+  }));
+
+  expect(purchaseConversionMock).not.toHaveBeenCalled();
+  expect(urlCleanerMock).toHaveBeenCalledWith({ cleanPath: "/g/friend-goal" });
+});
+
+it("결제 확인이 실패한 화면에는 주소 정리를 붙이지 않는다(새로고침으로 다시 확인할 수 있게)", async () => {
+  await renderCodeOnlyFailure("payment_failed");
+  expect(urlCleanerMock).not.toHaveBeenCalled();
 });

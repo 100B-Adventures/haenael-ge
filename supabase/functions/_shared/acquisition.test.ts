@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { parseAcquisition, signupAttributionFields, storeAcquisition } from "./acquisition.ts";
+import { type Acquisition, parseAcquisition, runSignupSideEffects, signupAttributionFields, storeAcquisition } from "./acquisition.ts";
 
 Deno.test("ACQ-01 utm 이 있으면 utm 이 first_source·first_medium 이 된다", () => {
   const a = parseAcquisition({ utm_source: "Threads", utm_medium: "social", utm_campaign: "haenaelge-paid-2.4.7", referrer_host: "l.threads.com" });
@@ -104,4 +104,83 @@ Deno.test("ACQ-10 저장 실패 로그에 값이 남지 않는다", async () => 
   const text = logs.join("\n");
   assertEquals(text.includes("threads"), false);
   assertEquals(text.includes("member-secret"), false);
+});
+
+Deno.test("ACQ-SE-01 새 회원이면 출처 저장은 waitUntil 에 맡기고 가입 알림에 출처를 넘긴다", async () => {
+  const inserted: Record<string, string | null>[] = [];
+  const scheduled: Promise<unknown>[] = [];
+  const fired: { memberId: string; acquisition: Acquisition | null }[] = [];
+  const acquisition = parseAcquisition({ utm_source: "threads", utm_medium: "social" });
+  runSignupSideEffects({
+    isNewMember: true,
+    memberId: "member-new",
+    acquisition,
+    insert: (row) => {
+      inserted.push(row);
+      return Promise.resolve({ error: null });
+    },
+    fireSignup: (memberId, acq) => fired.push({ memberId, acquisition: acq }),
+    schedule: (task) => scheduled.push(task),
+  });
+  // 저장은 호출 시점에 await 되지 않고 schedule 로 넘어갔다(응답 경로를 막지 않는다).
+  assertEquals(scheduled.length, 1);
+  await Promise.all(scheduled);
+  assertEquals(inserted.length, 1);
+  assertEquals(inserted[0].member_id, "member-new");
+  assertEquals(inserted[0].first_source, "threads");
+  assertEquals(fired.length, 1);
+  assertEquals(fired[0].acquisition?.firstSource, "threads");
+});
+
+Deno.test("ACQ-SE-02 기존 회원 로그인에는 저장도 알림도 하지 않는다", () => {
+  let inserts = 0;
+  let fires = 0;
+  let scheduled = 0;
+  runSignupSideEffects({
+    isNewMember: false,
+    memberId: "member-old",
+    acquisition: parseAcquisition({ utm_source: "threads" }),
+    insert: () => {
+      inserts += 1;
+      return Promise.resolve({ error: null });
+    },
+    fireSignup: () => {
+      fires += 1;
+    },
+    schedule: () => {
+      scheduled += 1;
+    },
+  });
+  assertEquals([inserts, fires, scheduled], [0, 0, 0]);
+});
+
+Deno.test("ACQ-SE-03 출처가 없거나 규격 밖이면 저장하지 않고 가입 알림만 나간다", () => {
+  let scheduled = 0;
+  let fires = 0;
+  runSignupSideEffects({
+    isNewMember: true,
+    memberId: "member-new",
+    acquisition: parseAcquisition("not-an-object"),
+    insert: () => Promise.resolve({ error: null }),
+    fireSignup: () => {
+      fires += 1;
+    },
+    schedule: () => {
+      scheduled += 1;
+    },
+  });
+  assertEquals([scheduled, fires], [0, 1]);
+});
+
+Deno.test("ACQ-SE-04 저장이 실패해도 던지지 않는다(가입 불변)", async () => {
+  const scheduled: Promise<unknown>[] = [];
+  runSignupSideEffects({
+    isNewMember: true,
+    memberId: "member-new",
+    acquisition: parseAcquisition({ utm_source: "threads" }),
+    insert: () => Promise.reject(new Error("db down")),
+    fireSignup: () => {},
+    schedule: (task) => scheduled.push(task),
+  });
+  assertEquals(await Promise.all(scheduled), [false]);
 });

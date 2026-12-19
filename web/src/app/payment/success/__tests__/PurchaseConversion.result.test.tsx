@@ -5,11 +5,34 @@
 // 실제 Next·브라우저에서의 같은 확인은 scripts/qa/verify-payment-conversion-runtime.mjs 가 한다.
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useSyncExternalStore } from "react";
 import { initGA } from "@/lib/analytics";
-import { cleanSensitiveUrl, PurchaseConversion } from "../PurchaseConversion";
+import { getPaymentCompleteScreen } from "@/lib/payment-complete-screen";
+import { cleanSensitiveUrl, PaymentUrlCleaner } from "../PaymentUrlCleaner";
+import { PurchaseConversion } from "../PurchaseConversion";
 
 const { consentState } = vi.hoisted(() => ({
   consentState: { value: "granted" as "granted" | "denied" | null },
+}));
+
+// Next 라우터의 usePathname 흉내: 라우터가 알게 된 주소가 바뀌면 구독한 컴포넌트가 다시 그려진다.
+const { routerStore } = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  const store = {
+    pathname: "/payment/success",
+    set(next: string) {
+      store.pathname = next;
+      listeners.forEach((l) => l());
+    },
+    subscribe(l: () => void) {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  };
+  return { routerStore: store };
+});
+vi.mock("next/navigation", () => ({
+  usePathname: () => useSyncExternalStore(routerStore.subscribe, () => routerStore.pathname, () => routerStore.pathname),
 }));
 
 vi.mock("@/lib/analytics/useAnalyticsConsent", () => ({
@@ -26,15 +49,30 @@ const lease = {
 type RecordedPush = { args: unknown[]; href: string };
 let routerNotified: string[] = [];
 let pushes: RecordedPush[] = [];
+let sentryCalls = 0;
 const nativeReplaceState = History.prototype.replaceState;
 
-/** Next app-router 의 replaceState 패치와 같은 규칙. */
+/** Next app-router 의 replaceState 패치와 같은 규칙. 설치 시점의 window.history.replaceState(원본 또는 Sentry 래퍼)를 감싼다. */
 function installNextPatch() {
+  const underlying = window.history.replaceState.bind(window.history);
   window.history.replaceState = function replaceState(data: unknown, unused: string, url?: string | URL | null) {
     const state = data as { __NA?: boolean; _N?: boolean } | null;
-    if (state?.__NA || state?._N) return nativeReplaceState.call(window.history, data, unused, url);
-    if (url) routerNotified.push(String(url));
-    return nativeReplaceState.call(window.history, { ...state, __NA: true }, unused, url);
+    if (state?.__NA || state?._N) return underlying(data, unused, url);
+    if (url) {
+      routerNotified.push(String(url));
+      routerStore.set(String(url));
+    }
+    return underlying({ ...state, __NA: true }, unused, url);
+  };
+}
+
+/** @sentry/nextjs 와 같은 모양: 라우터보다 먼저 history.replaceState 를 감싸 prototype 과 달라 보이게 만든다. */
+function installSentryWrapper() {
+  const underlying = window.history.replaceState.bind(window.history);
+  sentryCalls = 0;
+  window.history.replaceState = function sentryWrapped(...args: Parameters<History["replaceState"]>) {
+    sentryCalls += 1;
+    return underlying(...args);
   };
 }
 
@@ -46,6 +84,7 @@ function resetWindow() {
   window.haenaelGtagMeasurementId = undefined;
   routerNotified = [];
   pushes = [];
+  routerStore.pathname = "/payment/success";
   const layer: unknown[] = [];
   const push = layer.push.bind(layer);
   layer.push = (...items: unknown[]) => {
@@ -73,37 +112,75 @@ afterEach(() => {
 });
 
 function mountSuccess() {
+  // 실제 page.tsx 와 같은 구성: 주소 정리(lease 와 무관)와 전환 전송이 따로 있다.
   return render(
-    <PurchaseConversion
-      orderId="order-secret-1"
-      paymentKey="pk-secret-1"
-      value={3000}
-      cleanPath="/g/friend-goal"
-      initialLease={lease}
-    />,
+    <>
+      <PaymentUrlCleaner cleanPath="/g/friend-goal" />
+      <PurchaseConversion
+        orderId="order-secret-1"
+        paymentKey="pk-secret-1"
+        value={3000}
+        initialLease={lease}
+      />
+    </>,
   );
 }
 
 describe("결제 완료 주소 정리와 GA4 이벤트", () => {
-  it("라우터 패치가 설치되기 전에는 기다리고, 설치된 뒤 Next state 없이 불러 라우터가 새 주소를 안다", async () => {
+  it("첫 hydration 처럼 라우터 패치가 첫 시도보다 늦게 설치돼도 라우터가 결국 새 주소를 안다", async () => {
     mountSuccess();
-    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
-    // 패치 전 원본 replaceState 를 부르면 라우터는 모른다 → 부르지 않고 기다려야 한다.
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    // 패치 전 원본 replaceState 로 주소만 바뀌었다. 라우터는 아직 모른다.
     expect(routerNotified).toEqual([]);
-    expect(window.location.search).toContain("paymentKey=pk-secret-1");
+    expect(routerStore.pathname).toBe("/payment/success");
 
     installNextPatch();
-    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(150); });
     expect(routerNotified).toEqual(["/g/friend-goal"]);
+    expect(routerStore.pathname).toBe("/g/friend-goal");
     expect(window.location.pathname).toBe("/g/friend-goal");
+    expect(window.location.search).toBe("");
+    // 알게 된 뒤에는 더 부르지 않는다.
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(routerNotified).toEqual(["/g/friend-goal"]);
+  });
+
+  it("Sentry 가 라우터보다 먼저 replaceState 를 감싼 경우에도 라우터가 새 주소를 안다", async () => {
+    installSentryWrapper();
+    mountSuccess();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    // 함수 모양(prototype 과 다름)으로는 '패치됨'을 알 수 없다. 결과(라우터가 아는가)로 본다.
+    expect(window.history.replaceState).not.toBe(History.prototype.replaceState);
+    expect(routerStore.pathname).toBe("/payment/success");
+
+    installNextPatch();
+    await act(async () => { await vi.advanceTimersByTimeAsync(150); });
+    expect(routerStore.pathname).toBe("/g/friend-goal");
+    expect(routerNotified).toEqual(["/g/friend-goal"]);
+    expect(sentryCalls).toBeGreaterThanOrEqual(2);
     expect(window.location.search).toBe("");
   });
 
-  it("라우터가 끝내 패치되지 않아도 주소는 정리한다(키가 주소에 남지 않는다)", async () => {
+  it("라우터가 끝내 알지 못해도 주소는 정리하고, 시도는 유한하다", async () => {
+    const spy = vi.spyOn(History.prototype, "replaceState");
     mountSuccess();
-    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
     expect(window.location.href).not.toContain("pk-secret-1");
     expect(window.location.pathname).toBe("/g/friend-goal");
+    expect(spy.mock.calls.length).toBeLessThanOrEqual(40);
+    expect(spy.mock.calls.length).toBeGreaterThan(0);
+    spy.mockRestore();
+  });
+
+  it("lease 가 없어도(이미 전송됨·분석 거부) 주소 정리는 따로 일어나고 결제 완료 화면 표시가 켜진다", async () => {
+    installNextPatch();
+    const view = render(<PaymentUrlCleaner cleanPath="/g/friend-goal" />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(150); });
+    expect(routerNotified).toEqual(["/g/friend-goal"]);
+    expect(window.location.search).toBe("");
+    expect(getPaymentCompleteScreen()).toBe(true);
+    view.unmount();
+    expect(getPaymentCompleteScreen()).toBe(false);
   });
 
   it("정리 뒤 GA4 가 켜지면 js → consent → config → payment_success → purchase 순서이고, config 시점의 주소에 키가 없다", async () => {
@@ -172,7 +249,7 @@ describe("결제 완료 주소 정리와 GA4 이벤트", () => {
 
   it("cleanSensitiveUrl 은 정리 전에 해제하면 주소를 건드리지 않는다", async () => {
     installNextPatch();
-    const cancel = cleanSensitiveUrl("/g/friend-goal");
+    const cancel = cleanSensitiveUrl("/g/friend-goal", () => false);
     cancel();
     await act(async () => { await vi.advanceTimersByTimeAsync(200); });
     expect(routerNotified).toEqual([]);

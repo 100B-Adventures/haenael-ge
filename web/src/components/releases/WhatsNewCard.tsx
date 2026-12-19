@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { X } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { trackEvent } from "@/lib/analytics";
 import { useAnalyticsConsent } from "@/lib/analytics/useAnalyticsConsent";
 import { createClient } from "@/lib/supabase/client";
+import { getPaymentCompleteScreen, subscribePaymentCompleteScreen } from "@/lib/payment-complete-screen";
 import {
   latestAnnouncedRelease,
   newerReleaseVersion,
@@ -25,11 +26,17 @@ export function isWhatsNewExcludedPath(pathname: string): boolean {
 export function WhatsNewCard() {
   const pathname = usePathname() ?? "";
   const consent = useAnalyticsConsent();
+  // 결제 완료 화면은 주소를 /g/... 로 정리하므로 pathname 만으로는 알 수 없다. 화면이 떠 있는 동안은 계속 숨긴다.
+  const onPaymentCompleteScreen = useSyncExternalStore(
+    subscribePaymentCompleteScreen,
+    getPaymentCompleteScreen,
+    () => false,
+  );
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     const announced = latestAnnouncedRelease;
-    if (consent == null || !announced || isWhatsNewExcludedPath(pathname)) {
+    if (consent == null || !announced || onPaymentCompleteScreen || isWhatsNewExcludedPath(pathname)) {
       setVisible(false);
       return;
     }
@@ -77,7 +84,7 @@ export function WhatsNewCard() {
     return () => {
       active = false;
     };
-  }, [consent, pathname]);
+  }, [consent, onPaymentCompleteScreen, pathname]);
 
   const release = latestAnnouncedRelease;
   if (!visible || !release) return null;

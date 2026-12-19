@@ -98,3 +98,34 @@ export async function storeAcquisition(
     return false;
   }
 }
+
+export interface SignupSideEffects {
+  /** 이번 요청이 새 회원을 만들었는가(기존 회원 로그인이면 false). */
+  isNewMember: boolean;
+  memberId: string;
+  acquisition: Acquisition | null;
+  insert: AcquisitionInsert;
+  /** 관제 신규 가입 알림(fireSignup). */
+  fireSignup: (memberId: string, acquisition: Acquisition | null) => void;
+  /** 응답을 기다리지 않고 끝까지 돌릴 작업을 맡긴다(Edge 런타임의 waitUntil). */
+  schedule: (task: Promise<unknown>) => void;
+}
+
+/**
+ * 새 회원에게만 출처 저장과 가입 알림을 건다. 둘 다 로그인 응답 경로 밖에서 돈다(가입을 늦추거나 막지 않는다).
+ * 기존 회원 로그인에는 아무것도 하지 않는다(출처를 덮지 않는다).
+ */
+export function runSignupSideEffects(effects: SignupSideEffects): void {
+  if (!effects.isNewMember) return;
+  if (effects.acquisition) {
+    effects.schedule(storeAcquisition(effects.insert, effects.memberId, effects.acquisition));
+  }
+  effects.fireSignup(effects.memberId, effects.acquisition);
+}
+
+/** Edge 런타임의 EdgeRuntime.waitUntil. 없으면(로컬·테스트) 그냥 돌게 둔다. */
+export function edgeWaitUntil(task: Promise<unknown>): void {
+  // deno-lint-ignore no-explicit-any
+  const rt = (globalThis as any).EdgeRuntime;
+  if (rt && typeof rt.waitUntil === "function") rt.waitUntil(task);
+}

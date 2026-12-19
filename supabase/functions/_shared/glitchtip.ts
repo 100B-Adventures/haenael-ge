@@ -1,6 +1,6 @@
 import * as Sentry from "npm:@sentry/deno@11.18.0";
 
-const RELEASE = "haenael-ge@2.4.5";
+const RELEASE = "haenael-ge@2.4.8";
 const SENSITIVE_KEY = /(?:^|_)(?:authorization|cookie|cookies|header|headers|query_string|token|access_token|refresh_token|password|passwd|secret|email|phone|mobile|session|user|username|ip_address)(?:$|_)/i;
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const KOREAN_PHONE = /(?:\+?82[- ]?0?1[016789]|01[016789])[- ]?\d{3,4}[- ]?\d{4}/g;
