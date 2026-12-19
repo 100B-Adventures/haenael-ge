@@ -125,7 +125,12 @@ export function runSignupSideEffects(effects: SignupSideEffects): void {
 
 /** Edge 런타임의 EdgeRuntime.waitUntil. 없으면(로컬·테스트) 그냥 돌게 둔다. */
 export function edgeWaitUntil(task: Promise<unknown>): void {
-  // deno-lint-ignore no-explicit-any
-  const rt = (globalThis as any).EdgeRuntime;
-  if (rt && typeof rt.waitUntil === "function") rt.waitUntil(task);
+  // waitUntil 이 던져도(런타임 종료 중 등) 로그인은 불변이다. fireSignup 과 같은 방식으로 감싼다.
+  try {
+    // deno-lint-ignore no-explicit-any
+    const rt = (globalThis as any).EdgeRuntime;
+    if (rt && typeof rt.waitUntil === "function") rt.waitUntil(task);
+  } catch (e) {
+    console.warn("[acquisition] waitUntil failed", e instanceof Error ? e.name : "unknown");
+  }
 }

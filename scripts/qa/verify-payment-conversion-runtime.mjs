@@ -31,6 +31,7 @@
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { writeFileSync } from "node:fs";
+import { buildHasGaConfig, judgeDenied, judgeLiveRevisit, judgeReproduced } from "./payment-conversion-judge.mjs";
 
 const require = createRequire(new URL("../../web/package.json", import.meta.url));
 const { chromium } = require("@playwright/test");
@@ -147,7 +148,7 @@ function initScript({ consent }) {
 const ANALYTICS_HOST = /(?:googletagmanager\.com|google-analytics\.com|analytics\.google\.com|connect\.facebook\.net|facebook\.com|clarity\.ms)/;
 
 // 한 번의 방문. orderId 가 같으면 가짜 서버의 lease 상태를 이어받는다(실제 서버가 주문 단위로 lease 를 갖는 것과 같다).
-async function visit(browser, { consent, label, orderId, settleMs = 4_000 }) {
+async function visit(browser, { consent, label, orderId, settleMs = 4_000, path = null }) {
   const context = await browser.newContext();
   const analyticsRequests = [];
   const externalRequests = []; // GlitchTip(Sentry) 등 분석 도구가 아닌 외부 호스트로 나가려던 것. 가로채고 내용만 기록한다.
@@ -183,7 +184,7 @@ async function visit(browser, { consent, label, orderId, settleMs = 4_000 }) {
   await page.addInitScript(initScript, { consent });
   const consoleErrors = [];
   page.on("pageerror", (error) => consoleErrors.push(String(error).slice(0, 200)));
-  await page.goto(`${baseUrl}${successPath(orderId)}`, { waitUntil: "load" });
+  await page.goto(`${baseUrl}${path ?? successPath(orderId)}`, { waitUntil: "load" });
   // 정리된 주소가 라우터에 반영되고 분석이 시작될 시간을 준다(거부 사용자는 아무것도 안 일어나는 것을 같은 시간 동안 본다).
   await page.waitForTimeout(settleMs);
   const state = await page.evaluate(() => ({
@@ -219,12 +220,15 @@ const MAIN = orderFor("MAIN");
 const RENEW = orderFor("RENEW");
 const DENY = orderFor("DENY");
 const browser = await chromium.launch({ headless: true });
+let home;
 let granted;
 let revisitLive;
 let revisitExpired;
 let renewed;
 let denied;
 try {
+  // 같은 빌드의 '/' 에서 gtag config 가 나와야 측정 ID 가 들어간 빌드다. 아니면 아래 결과(특히 --expect fail)를 믿을 수 없다.
+  home = await visit(browser, { consent: null, label: "홈(빌드 확인)", orderId: "HOME", path: "/", settleMs: 3_000 });
   granted = await visit(browser, { consent: null, label: "기본(거부하지 않음)", orderId: MAIN });
   // 서버 계약: lease 가 살아 있는 동안의 재방문은 conversionLease null → 이벤트 없음, 주소는 그래도 정리돼야 한다.
   revisitLive = await visit(browser, { consent: null, label: "재방문(lease 유효)", orderId: MAIN });
@@ -273,6 +277,10 @@ if (!granted.successPage || !granted.mainFlow) {
   console.error(`측정 불능: 성공 화면이 뜨지 않았다(successPage=${granted.successPage}, mainFlow=${granted.mainFlow}, pathname=${granted.pathname}). 앱 또는 가짜 서버 설정을 확인한다.`);
   process.exit(EXIT_BROKEN);
 }
+if (!buildHasGaConfig(sequence(home))) {
+  console.error(`측정 불능: 같은 빌드의 '/' 에서 gtag config 가 나오지 않았다(events=${JSON.stringify(sequence(home))}). NEXT_PUBLIC_GA_MEASUREMENT_ID 가 빌드에 들어갔는지 확인한다.`);
+  process.exit(EXIT_BROKEN);
+}
 const queuedNothing = granted.pending.length === 0 && granted.rec.dataLayer.length === 0;
 if (queuedNothing) {
   console.error("측정 불능: 큐(haenaelGtagPending)와 dataLayer 가 모두 비어 있다. NEXT_PUBLIC_GA_MEASUREMENT_ID·NEXT_PUBLIC_SUPABASE_URL 로 빌드했는지 확인한다.");
@@ -299,13 +307,13 @@ check("4 /payment/success 문서 요청 1번", granted.documentRequests.filter((
 check("4 prefetch 가 아닌 RSC 재요청 0번", granted.rscRequests.length === 0, { refetch: granted.rscRequests, prefetchIgnored: granted.prefetchRequests.length });
 const purchaseRow = granted.rec.dataLayer.find(({ args }) => args[0] === "event" && args[1] === "purchase");
 check("5 transaction_id·event_id 고정", purchaseRow?.args[2]?.transaction_id === MAIN && purchaseRow?.args[2]?.event_id === eventId, purchaseRow?.args[2]);
-check("5 lease 유효 중 재방문: conversionLease null 이라 이벤트 0, 주소는 정리됨", rl.events.length === 0 && revisitLive.successPage && !revisitLive.href.includes(PAYMENT_KEY) && revisitLive.pathname === `/g/${GOAL_SLUG}`, { events: rl.events, href: revisitLive.href });
+check("5 lease 유효 중 재방문: 전환 이벤트(payment_success·purchase) 0, 화면 유지, 주소 정리됨", judgeLiveRevisit({ events: rl.events, successPage: revisitLive.successPage, href: revisitLive.href, pathname: revisitLive.pathname, paymentKey: PAYMENT_KEY, cleanPathname: `/g/${GOAL_SLUG}` }), { events: rl.events, href: revisitLive.href });
 const expiredRow = revisitExpired.rec.dataLayer.find(({ args }) => args[0] === "event" && args[1] === "purchase");
 check("5 lease 만료 뒤 재방문: 같은 event_id·transaction_id 로 purchase 1건", re.purchase === 1 && expiredRow?.args[2]?.event_id === eventId && expiredRow?.args[2]?.transaction_id === MAIN, expiredRow?.args[2]);
 const renewRows = renewed.rec.dataLayer.filter(({ args }) => args[0] === "event" && args[1] === "purchase");
 check("6 lease 갱신이 반복돼도 payment_success 는 1건", rn.paymentSuccess === 1, rn);
 check("6 갱신 재시도 purchase 는 같은 event_id·transaction_id", rn.purchase >= 2 && renewRows.every(({ args }) => args[2]?.transaction_id === RENEW && args[2]?.event_id === eventIdFor(RENEW)), { purchase: rn.purchase, ids: renewRows.map(({ args }) => args[2]?.event_id) });
-check("7 거부 사용자: dataLayer 0·분석 도구 요청 0", d.events.length === 0 && denied.analyticsRequests.length === 0 && denied.rec.fbq.length === 0 && denied.rec.clarity.length === 0, { events: d.events, requests: denied.analyticsRequests, fbq: denied.rec.fbq.length, clarity: denied.rec.clarity.length });
+check("7 거부 사용자: dataLayer 전체 0·분석 도구 요청 0", judgeDenied({ events: d.events, analyticsRequests: denied.analyticsRequests.length, fbq: denied.rec.fbq.length, clarity: denied.rec.clarity.length }), { events: d.events, requests: denied.analyticsRequests, fbq: denied.rec.fbq.length, clarity: denied.rec.clarity.length });
 check("7 거부 사용자도 주소는 정리됨", !denied.href.includes(PAYMENT_KEY), denied.href);
 check("페이지 오류 0", allVisits.every((v) => v.consoleErrors.length === 0), allVisits.map((v) => v.consoleErrors));
 
@@ -327,7 +335,7 @@ console.log(JSON.stringify(report, null, 2));
 const failed = checks.filter((entry) => !entry.ok);
 console.log(`\n점검 ${checks.length - failed.length}/${checks.length} 통과${failed.length ? ` · 실패: ${failed.map((entry) => entry.name).join(" | ")}` : ""}`);
 if (expectMode === "fail") {
-  const reproduced = pendingCount(granted, "payment_success") >= 1 && pendingCount(granted, "purchase") >= 1 && g.purchase === 0 && g.paymentSuccess === 0;
+  const reproduced = judgeReproduced({ pendingPaymentSuccess: pendingCount(granted, "payment_success"), pendingPurchase: pendingCount(granted, "purchase"), sentPaymentSuccess: g.paymentSuccess, sentPurchase: g.purchase });
   process.exit(reproduced ? 0 : 1);
 }
 process.exit(failed.length === 0 ? 0 : 1);

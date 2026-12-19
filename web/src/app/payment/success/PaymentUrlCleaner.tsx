@@ -22,19 +22,35 @@ const MAX_TRIES = 40;
 export function cleanSensitiveUrl(cleanPath: string, routerSeesCleanPath: () => boolean): () => void {
   let tries = 0;
   let timer: number | null = null;
-  const done = () =>
-    routerSeesCleanPath() && window.location.pathname === cleanPath && window.location.search === "";
+  // 사용자가 링크를 눌러 이동을 시작했거나 뒤로 가면 라우터 재통지는 멈춘다(재통지 replaceState 가 그 이동을 덮어쓰지 않도록).
+  let userNavigating = false;
+  const onUserNavigation = () => {
+    userNavigating = true;
+  };
+  document.addEventListener("click", onUserNavigation, true);
+  window.addEventListener("popstate", onUserNavigation);
+  const stop = () => {
+    if (timer !== null) window.clearTimeout(timer);
+    timer = null;
+    document.removeEventListener("click", onUserNavigation, true);
+    window.removeEventListener("popstate", onUserNavigation);
+  };
+  const keyStillInAddress = () => window.location.pathname !== cleanPath || window.location.search !== "";
   const attempt = () => {
     timer = null;
-    if (done()) return;
-    window.history.replaceState(null, "", cleanPath);
+    // 주소창의 결제 키는 이동 시작 여부와 상관없이 지운다(아직 결제 화면 주소일 때만. 이미 다른 곳으로 갔으면 건드리지 않는다).
+    if (keyStillInAddress()) {
+      if (window.location.pathname !== "/payment/success") return stop();
+      window.history.replaceState(null, "", cleanPath);
+    } else if (!routerSeesCleanPath() && !userNavigating) {
+      window.history.replaceState(null, "", cleanPath); // 라우터가 아직 모른다: 같은 주소로 다시 알린다.
+    }
     tries += 1;
-    if (tries < MAX_TRIES) timer = window.setTimeout(attempt, POLL_MS);
+    if (routerSeesCleanPath() || userNavigating || tries >= MAX_TRIES) return stop();
+    timer = window.setTimeout(attempt, POLL_MS);
   };
   timer = window.setTimeout(attempt, 0);
-  return () => {
-    if (timer !== null) window.clearTimeout(timer);
-  };
+  return stop;
 }
 
 /** 결제 확인이 성공한 화면에서만 둔다. lease 유무와 상관없이 주소의 결제 키를 지운다. */

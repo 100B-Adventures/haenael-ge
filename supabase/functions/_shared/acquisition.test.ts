@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { type Acquisition, parseAcquisition, runSignupSideEffects, signupAttributionFields, storeAcquisition } from "./acquisition.ts";
+import { type Acquisition, parseAcquisition, edgeWaitUntil, runSignupSideEffects, signupAttributionFields, storeAcquisition } from "./acquisition.ts";
 
 Deno.test("ACQ-01 utm 이 있으면 utm 이 first_source·first_medium 이 된다", () => {
   const a = parseAcquisition({ utm_source: "Threads", utm_medium: "social", utm_campaign: "haenaelge-paid-2.4.7", referrer_host: "l.threads.com" });
@@ -183,4 +183,20 @@ Deno.test("ACQ-SE-04 저장이 실패해도 던지지 않는다(가입 불변)",
     schedule: (task) => scheduled.push(task),
   });
   assertEquals(await Promise.all(scheduled), [false]);
+});
+
+Deno.test("ACQ-SE-05 waitUntil 이 던져도 edgeWaitUntil 은 던지지 않는다(로그인 불변)", () => {
+  // deno-lint-ignore no-explicit-any
+  const g = globalThis as any;
+  const before = g.EdgeRuntime;
+  g.EdgeRuntime = { waitUntil: () => { throw new Error("runtime shutting down"); } };
+  try {
+    edgeWaitUntil(Promise.resolve());
+  } finally {
+    g.EdgeRuntime = before;
+  }
+});
+
+Deno.test("ACQ-SE-06 EdgeRuntime 이 없으면 아무 일도 하지 않는다", () => {
+  edgeWaitUntil(Promise.resolve());
 });

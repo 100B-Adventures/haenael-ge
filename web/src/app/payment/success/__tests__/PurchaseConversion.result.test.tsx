@@ -172,6 +172,30 @@ describe("결제 완료 주소 정리와 GA4 이벤트", () => {
     spy.mockRestore();
   });
 
+  it("R2-3 사용자가 링크를 눌러 이동을 시작하면 라우터 재통지를 멈추고, 주소창의 결제 키는 이미 지워져 있다", async () => {
+    mountSuccess();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    // 첫 시도에서 주소창 키는 지워졌다(라우터는 아직 모름).
+    expect(window.location.search).toBe("");
+    expect(routerNotified).toEqual([]);
+
+    // 사용자가 링크를 누르고, 라우터 패치가 그 뒤에 설치되며, 이동이 일어난다.
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    installNextPatch();
+    window.history.pushState({ __NA: true }, "", "/me");
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+
+    expect(routerNotified).toEqual([]); // 재통지 replaceState 가 이동을 덮어쓰지 않았다
+    expect(window.location.pathname).toBe("/me");
+  });
+
+  it("R2-3 이동을 시작했어도 결제 키가 주소창에 남아 있던 첫 시도는 키를 지운다", async () => {
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true })); // 마운트 전 클릭은 기록하지 않는다
+    mountSuccess();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(window.location.href).not.toContain("pk-secret-1");
+  });
+
   it("lease 가 없어도(이미 전송됨·분석 거부) 주소 정리는 따로 일어나고 결제 완료 화면 표시가 켜진다", async () => {
     installNextPatch();
     const view = render(<PaymentUrlCleaner cleanPath="/g/friend-goal" />);
