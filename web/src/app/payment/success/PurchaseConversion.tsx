@@ -32,6 +32,39 @@ async function conversionAction(body: Record<string, unknown>) {
   }
 }
 
+const ROUTER_PATCH_POLL_MS = 50;
+const ROUTER_PATCH_MAX_POLLS = 40;
+
+/**
+ * 결제 키·주문번호가 든 주소를 정리하고, 정리된 주소를 Next 라우터(usePathname)에도 알린다.
+ * 라우터가 알아야 GoogleAnalytics·Clarity·Meta 가 "민감 경로가 아님"으로 판단해 켜진다.
+ *
+ * 두 가지를 지킨다(2026-12-20, 11-25 승인 결제 2건이 GA4 에 0건이었던 원인).
+ * 1. state 를 그대로 넘기지 않는다. Next 가 심어 둔 state(__NA)를 그대로 넘기면 패치된 replaceState 가
+ *    "Next 내부 호출"로 보고 라우터에 알리지 않아 usePathname 이 /payment/success 로 남는다.
+ * 2. 첫 hydration 에서는 자식 effect 가 부모(Router)의 history 패치 설치 effect 보다 먼저 돈다.
+ *    그때 부르면 패치 전 원본 replaceState 라 역시 라우터에 안 알려진다. 패치(own property)가 설치될 때까지 기다린다.
+ * 라우터가 끝내 패치되지 않아도 주소는 정리한다(분석은 켜지지 않고 키는 새지 않는다).
+ */
+export function cleanSensitiveUrl(cleanPath: string): () => void {
+  let polls = 0;
+  let timer: number | null = null;
+  const routerPatched = () => window.history.replaceState !== History.prototype.replaceState;
+  const attempt = () => {
+    timer = null;
+    if (!routerPatched() && polls < ROUTER_PATCH_MAX_POLLS) {
+      polls += 1;
+      timer = window.setTimeout(attempt, ROUTER_PATCH_POLL_MS);
+      return;
+    }
+    window.history.replaceState(null, "", cleanPath);
+  };
+  timer = window.setTimeout(attempt, 0);
+  return () => {
+    if (timer !== null) window.clearTimeout(timer);
+  };
+}
+
 type ConversionDelivery =
   | { state: "leased"; lease: ConversionLease }
   | { state: "pending"; retryAt: string | null }
@@ -79,9 +112,7 @@ export function PurchaseConversion({
     scheduleRetry(Math.min(retryAfterLease, 300_000));
   }, [scheduleRetry]);
 
-  useEffect(() => {
-    window.history.replaceState(window.history.state, "", cleanPath);
-  }, [cleanPath]);
+  useEffect(() => cleanSensitiveUrl(cleanPath), [cleanPath]);
 
   useEffect(
     () => () => {

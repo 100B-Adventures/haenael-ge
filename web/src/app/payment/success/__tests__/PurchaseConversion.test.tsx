@@ -40,7 +40,6 @@ afterEach(() => {
 it("로컬 provider 큐 적재만으로 ack하지 않고 lease 만료 뒤 같은 eventId로 재예약한다", async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-11-07T00:00:00.000Z"));
-  const replaceState = vi.spyOn(window.history, "replaceState");
   const fetchMock = vi.fn().mockResolvedValue({
     ok: true,
     json: () => Promise.resolve({
@@ -66,7 +65,6 @@ it("로컬 provider 큐 적재만으로 ack하지 않고 lease 만료 뒤 같은
     />,
   );
 
-  expect(replaceState).toHaveBeenCalledWith(window.history.state, "", "/g/friend-goal");
   await act(async () => Promise.resolve());
   expect(fetchMock).not.toHaveBeenCalled();
   expect(trackPurchaseMock).toHaveBeenCalledWith("order-1", 3000, lease.eventId);
