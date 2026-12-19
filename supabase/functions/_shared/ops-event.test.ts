@@ -1,4 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
+import { parseAcquisition, signupAttributionFields } from "./acquisition.ts";
 import { hashId, sendOpsEvent } from "./ops-event.ts";
 
 const ev = {
@@ -252,4 +253,50 @@ Deno.test("기동 경고: 토큰·주소가 비면 WARN 한 줄, 변수 이름�
   assertEquals(warns.length, 1);
   assertEquals(warns[0].includes("OPS_EVENT_URL"), true);
   assertEquals(warns[0].includes("secret-value"), false);
+});
+
+Deno.test("가입 이벤트 본문에 출처 5칸이 실린다(값 없는 칸·개인정보는 싣지 않는다)", async () => {
+  let body: Record<string, unknown> = {};
+  const ok = await sendOpsEvent(
+    {
+      kind: "signup",
+      title: "신규 가입",
+      idempotencyKey: "signup:haenael-ge:h1",
+      channel: "kakao",
+      attribution: signupAttributionFields(parseAcquisition({ utm_source: "threads", utm_medium: "social", utm_campaign: "c1" })),
+    },
+    {
+      ...base,
+      fetchFn: ((_u: string, init: RequestInit) => {
+        body = JSON.parse(init.body as string);
+        return Promise.resolve(new Response('{"ok":true}', { status: 202 }));
+      }) as unknown as typeof fetch,
+    },
+  );
+  assertEquals(ok, true);
+  assertEquals(body.utm_source, "threads");
+  assertEquals(body.utm_medium, "social");
+  assertEquals(body.utm_campaign, "c1");
+  assertEquals(body.first_source, "threads");
+  assertEquals(body.first_medium, "social");
+  assertEquals(body.channel, "kakao");
+  assertEquals(Object.keys(body).sort(), [
+    "at", "channel", "first_medium", "first_source", "idempotency_key", "kind", "title",
+    "utm_campaign", "utm_medium", "utm_source", "venture",
+  ]);
+});
+
+Deno.test("출처가 없으면 가입 이벤트 본문은 이전과 같다", async () => {
+  let body: Record<string, unknown> = {};
+  await sendOpsEvent(
+    { kind: "signup", title: "신규 가입", idempotencyKey: "signup:haenael-ge:h2", channel: "kakao", attribution: signupAttributionFields(null) },
+    {
+      ...base,
+      fetchFn: ((_u: string, init: RequestInit) => {
+        body = JSON.parse(init.body as string);
+        return Promise.resolve(new Response('{"ok":true}', { status: 202 }));
+      }) as unknown as typeof fetch,
+    },
+  );
+  assertEquals(Object.keys(body).sort(), ["at", "channel", "idempotency_key", "kind", "title", "venture"]);
 });

@@ -55,7 +55,7 @@ export function clearAnalyticsCookies(): void {
   if (typeof document === "undefined") return;
   for (const cookie of document.cookie.split("; ")) {
     const name = cookie.split("=", 1)[0];
-    if (/^(_ga|_gid|_gat|_clck|_clsk|_fbp|_fbc)/.test(name)) expireCookie(name);
+    if (/^(_ga|_gid|_gat|_clck|_clsk|_fbp|_fbc|hg_first_touch)/.test(name)) expireCookie(name);
   }
 }
 

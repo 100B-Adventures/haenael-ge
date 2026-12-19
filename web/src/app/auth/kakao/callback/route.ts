@@ -18,6 +18,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createRouteHandlerClient } from "@/lib/supabase/route-handler";
 import { createServiceRoleClient } from "@/lib/supabase/service";
 import { markAuthConversion } from "@/lib/auth/signup-mark";
+import { FIRST_TOUCH_COOKIE, parseFirstTouchCookie } from "@/lib/analytics/first-touch";
 import {
   KAKAO_OAUTH_NONCE_COOKIE,
   parseOAuthState,
@@ -160,6 +161,7 @@ export async function GET(request: NextRequest) {
   }
 
   const callbackUri = `${appUrl}/auth/kakao/callback`;
+  const firstTouch = parseFirstTouchCookie(request.cookies.get(FIRST_TOUCH_COOKIE)?.value);
 
   let efData: { hashed_token?: string; type?: string; error?: { code: string; message: string } };
 
@@ -171,7 +173,12 @@ export async function GET(request: NextRequest) {
         // anon key: auth-kakao EF는 공개 엔드포인트(🔓)
         Authorization: `Bearer ${anonKey}`,
       },
-      body: JSON.stringify({ code, redirect_uri: callbackUri }),
+      // 첫 유입 출처(1st-party 쿠키)는 서버가 다시 검증해 새 회원일 때만 저장한다. 없거나 깨졌으면 보내지 않는다.
+      body: JSON.stringify({
+        code,
+        redirect_uri: callbackUri,
+        ...(firstTouch ? { attribution: firstTouch } : {}),
+      }),
     });
 
     efData = await efResponse.json();

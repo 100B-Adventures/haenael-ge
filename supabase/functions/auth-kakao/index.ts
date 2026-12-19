@@ -29,6 +29,7 @@ import {
 } from "../_shared/oauth-kakao.ts";
 import { withRegionHeader } from "../_shared/region.ts";
 import { fireSignup } from "../_shared/ops-event.ts";
+import { type Acquisition, parseAcquisition, storeAcquisition } from "../_shared/acquisition.ts";
 import {
   assertProviderLookupSucceeded,
   generateVerifiedMagicLink,
@@ -103,6 +104,8 @@ serveWithGlitchTip("auth-kakao", async (req: Request) => {
 
   let code: string;
   let redirectUri: string;
+  // 첫 유입 출처(선택). 규격에 안 맞으면 버리고, 어떤 경우에도 로그인을 막지 않는다.
+  let acquisition: Acquisition | null = null;
 
   try {
     const body = await req.json();
@@ -114,6 +117,7 @@ serveWithGlitchTip("auth-kakao", async (req: Request) => {
     }
     code = body.code.trim();
     redirectUri = body.redirect_uri.trim();
+    acquisition = parseAcquisition(body.attribution);
   } catch (e) {
     return jsonError(
       "invalid_body",
@@ -285,7 +289,19 @@ serveWithGlitchTip("auth-kakao", async (req: Request) => {
     }
 
     // 신규 가입 확정(member 행 커밋 직후). 관제로 fire-and-forget, 실패해도 로그인 흐름 불변.
-    if (createdAuthUser) fireSignup(userId);
+    // 출처는 새 회원일 때만, 한 번만 저장한다(기존 회원 로그인에는 덮지 않는다). 저장 실패는 로그인 불변.
+    if (createdAuthUser) {
+      if (acquisition) {
+        await storeAcquisition(
+          (row) =>
+            supabaseAdmin.from("member_acquisition").insert(row)
+              .abortSignal(AbortSignal.timeout(2000)),
+          userId,
+          acquisition,
+        );
+      }
+      fireSignup(userId, acquisition);
+    }
 
     // 4. magic link 생성 → hashed_token
     //    클라이언트: supabase.auth.verifyOtp({ token_hash, type: 'email' })

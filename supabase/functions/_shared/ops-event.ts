@@ -3,6 +3,8 @@
 // 원칙: DB 커밋 직후 호출, 사용자 흐름을 절대 막지 않는다(타임아웃 2초·재시도 1회·실패는 로그만).
 // 개인정보(이메일·전화·이름) 금지. 사용자 ID 는 해시만 쓴다.
 
+import { type Acquisition, signupAttributionFields } from "./acquisition.ts";
+
 export const OPS_VENTURE = "haenael-ge";
 
 export interface OpsEvent {
@@ -12,6 +14,8 @@ export interface OpsEvent {
   amount?: number;
   currency?: string;
   channel?: string;
+  /** 가입 출처 5칸(utm_source·utm_medium·utm_campaign·first_source·first_medium). 규격에 맞는 값만 싣는다. */
+  attribution?: Record<string, string>;
 }
 
 export interface OpsEventDeps {
@@ -92,6 +96,7 @@ export async function sendOpsEvent(
       ...(ev.amount !== undefined ? { amount: ev.amount } : {}),
       ...(ev.currency ? { currency: ev.currency } : {}),
       ...(ev.channel ? { channel: ev.channel } : {}),
+      ...(ev.attribution ?? {}),
     });
     for (let attempt = 0; attempt < 2; attempt++) {
       let retry = false;
@@ -140,7 +145,7 @@ export function fireOpsEvent(ev: OpsEvent): void {
 }
 
 /** 해시 계산도 응답 경로 밖(waitUntil 작업 안)에서 한다. */
-export function fireSignup(memberId: string): void {
+export function fireSignup(memberId: string, acquisition?: Acquisition | null): void {
   try {
     const task = (async () => {
       const h = await hashId(memberId);
@@ -149,6 +154,7 @@ export function fireSignup(memberId: string): void {
         title: "신규 가입",
         idempotencyKey: `signup:${OPS_VENTURE}:${h}`,
         channel: "kakao",
+        attribution: signupAttributionFields(acquisition),
       });
     })().catch(() => undefined);
     // deno-lint-ignore no-explicit-any

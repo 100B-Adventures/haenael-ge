@@ -18,13 +18,18 @@ vi.mock("@/lib/auth/signup-mark", () => ({
   markAuthConversion: (...args: unknown[]) => mockMarkAuthConversion(...args),
 }));
 
-function callbackRequest(code = "one-time-kakao-code") {
+function callbackRequest(code = "one-time-kakao-code", extraCookie = "") {
   const nonce = "callback-test-nonce";
   const state = buildOAuthState(nonce, "/onboarding");
   return new NextRequest(
     `http://localhost:3000/auth/kakao/callback?code=${code}&state=${encodeURIComponent(state)}`,
-    { headers: { cookie: `kakao_oauth_nonce=${nonce}` } },
+    { headers: { cookie: `kakao_oauth_nonce=${nonce}${extraCookie ? `; ${extraCookie}` : ""}` } },
   );
+}
+
+function efBody(): Record<string, unknown> {
+  const call = vi.mocked(fetch).mock.calls[0];
+  return JSON.parse(String((call[1] as RequestInit).body));
 }
 
 beforeEach(() => {
@@ -133,5 +138,43 @@ describe("GET /auth/kakao/callback", () => {
     expect(logs).toContain('"secFetchDest":"document"');
     expect(logs).not.toContain("sensitive-kakao-code");
     expect(logs).not.toContain("token-hash");
+  });
+
+  it("KAKAO-CALLBACK-ACQ-01: 첫 유입 쿠키가 있으면 검증한 값만 EF 본문 attribution 으로 보낸다", async () => {
+    mockClaim.mockResolvedValue({ data: true, error: null });
+    const { GET } = await import("../route");
+
+    await GET(callbackRequest("c1", "hg_first_touch=v=1&utm_source=Threads&utm_medium=social&utm_campaign=c1&referrer_host=l.threads.com"));
+
+    expect(efBody()).toEqual({
+      code: "c1",
+      redirect_uri: "http://localhost:3000/auth/kakao/callback",
+      attribution: { utm_source: "threads", utm_medium: "social", utm_campaign: "c1", referrer_host: "l.threads.com" },
+    });
+  });
+
+  it("KAKAO-CALLBACK-ACQ-02: 쿠키가 없거나 깨졌거나 규격 밖이면 attribution 없이 기존 본문 그대로, 로그인은 계속된다", async () => {
+    mockClaim.mockResolvedValue({ data: true, error: null });
+    const { GET } = await import("../route");
+
+    for (const cookie of ["", "hg_first_touch=garbage", "hg_first_touch=v=2&utm_source=x"]) {
+      // Response 본문은 한 번만 읽을 수 있어 반복마다 새로 만든다.
+      vi.mocked(fetch).mockReset().mockImplementation(async () => new Response(
+        JSON.stringify({ hashed_token: "token-hash", type: "email" }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ));
+      const response = await GET(callbackRequest("c2", cookie));
+      expect(response.headers.get("location")).toBe("http://localhost:3000/auth/kakao/pending?redirect=%2Fonboarding");
+      expect(efBody()).toEqual({ code: "c2", redirect_uri: "http://localhost:3000/auth/kakao/callback" });
+    }
+  });
+
+  it("KAKAO-CALLBACK-ACQ-03: URL·긴 값은 EF 로 보내지 않는다", async () => {
+    mockClaim.mockResolvedValue({ data: true, error: null });
+    const { GET } = await import("../route");
+
+    await GET(callbackRequest("c3", `hg_first_touch=v=1&utm_source=${encodeURIComponent("https://x.test/?paymentKey=1")}&utm_campaign=${"a".repeat(61)}&referrer_host=ok.example.com`));
+
+    expect(efBody().attribution).toEqual({ referrer_host: "ok.example.com" });
   });
 });
