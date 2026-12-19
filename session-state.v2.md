@@ -10,6 +10,11 @@
 - 회장 원문: 11-25 23:33 "QA는 지금 E2E하는거 아니야? 무슨 텍스트가 보이는지 실제로 공유가 되는지, 심지어는 클릭이 되는지 안되는지조차 모르는게 말이됨?" · 11-27 01:29 "지금 이세션에서할거다했냐? 남았으면 codex 시켜 ios android 미니앱 근황은?" · 12-09 03:17 "뭐 아직도 할게 남았냐 너?"
 
 
+## 2026-12-20 06:13 KST · 2.4.8 코드 리뷰 3회차 PASS, CI 실행 중
+- fix/measure-248-20261220 c79b0b48(push). 리뷰 1·2회차 BLOCK → 3회차 PASS(major 0, 작성·리뷰 모델 둘 다 Claude 계열). CI 50540335394 실행 중.
+- 07:35 예약이 할 일: 같은 code-builder(adb0c95be2da0c7fd)에 ① 수정 전 7ee754d2 --expect fail, 수정 후 --expect pass 빌드 재현(종료코드 1 인데 '점검 N/M' 줄이 없으면 실행 실패) ② GlitchTip DSN 켠 빌드 ③ local-done ④ test:qa-contracts·pgTAP·deno 전체 ⑤ minor R3-1(클릭 감지를 이동 링크로 좁힘, defaultPrevented 확인)·R3-2(judge.mjs:8 주석) ⑥ 버전 2.4.8 표기(VERSION·package.json·monitoring/config.ts)와 구현현황. 이후 최종 커밋으로 CI 다시.
+- 그 뒤 회장 승인 요청: 2.4.8 운영 배포(표 추가 → Edge Function 재배포+GLITCHTIP 시크릿 → 웹), 처리방침 문구.
+
 ## 2026-12-20 05:49 KST · 웹 오류 수집 복구 확인, 2.4.8 리뷰 BLOCK 수정 중
 - 닫힘 05:47: GlitchTip _health 200(05:44). 운영 첫 화면에서 브라우저로 시험 오류 → 전송 POST 200(CORS *) → DB 이슈 36 저장 관찰. 첫 화면 앱 콘솔 오류 0(404 1건은 내가 없는 주소 /login 을 연 것). 꺼져 있던 11-27~12-20 오류는 복구 불가(하네스 회신).
 - 남음: Edge Function 오류 수집은 시크릿 등록과 함수 재배포가 있어야 켜짐. 운영 배포라 2.4.8 승인 요청에 묶음.
